@@ -1,0 +1,1 @@
+WARNING_CFLAGS = $(inherited) -Wmost -Wunused -Wimplicit-fallthrough -Wconversion -Wno-missing-braces -Wmissing-field-initializers -Wno-nullability-completeness

@@ -180,6 +180,17 @@ public:
       screenScale_ = 1;
     }
 
+#if TARGET_OS_OSX
+    {
+      const bool hostViewFlipped = visibleBoundsObserver_.isHostViewFlipped();
+      if (isHostViewFlipped_ != hostViewFlipped) {
+        isHostViewFlipped_ = hostViewFlipped;
+        [self setGeometryFlipped:!hostViewFlipped];
+        removeAllTiles();
+      }
+    }
+#endif
+
     const auto oldSize = size_;
     if (updateSizeAndVisibleBounds()) {
       resizeTiles(oldSize);
@@ -502,6 +513,16 @@ private:
                                       sign_cast(maxValue<SInt>)));
     bounds.x.end = bounds.x.start + width;
     bounds.y.end = bounds.y.start + height;
+
+#if TARGET_OS_OSX
+    if (!isHostViewFlipped_) {
+      // Convert from LLO (AppKit unflipped) to ULO (internal coordinate system).
+      const SInt flippedYStart = size_.height - bounds.y.end;
+      const SInt flippedYEnd = size_.height - bounds.y.start;
+      bounds.y.start = flippedYStart;
+      bounds.y.end = flippedYEnd;
+    }
+#endif
 
     const Point<SInt> newCenter{bounds.x.start + width/2, bounds.y.start + height/2};
     const Point<SInt> oldCenter{visibleBounds_.x.start + visibleBounds_.width()/2,
@@ -1314,6 +1335,7 @@ private:
   bool needsDisplay_ : 1;
   bool sizeChanged_ : 1;
   bool contentsScaleChanged_ : 1;
+  bool isHostViewFlipped_{true};
   STUPredefinedCGImageFormat imageFormat_{STUPredefinedCGImageFormatRGB};
 
   enum PrerenderSectorIndex {
@@ -1373,6 +1395,9 @@ using namespace stu_label;
     const CGFloat scale = stu_mainScreenScale();
     [super setContentsScale:scale];
     impl.setContentsScale(scale);
+#if TARGET_OS_OSX
+    self.geometryFlipped = NO;
+#endif
   }
   return self;
 }

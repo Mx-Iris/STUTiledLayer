@@ -1335,7 +1335,9 @@ private:
   bool needsDisplay_ : 1;
   bool sizeChanged_ : 1;
   bool contentsScaleChanged_ : 1;
+#if TARGET_OS_OSX
   bool isHostViewFlipped_{true};
+#endif
   STUPredefinedCGImageFormat imageFormat_{STUPredefinedCGImageFormatRGB};
 
   enum PrerenderSectorIndex {

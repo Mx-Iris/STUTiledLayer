@@ -1,5 +1,3 @@
-
-
 #import "STUTiledLayer.h"
 
 #import "stu/CancellationFlag.hpp"
@@ -17,6 +15,9 @@
 
 #include "DefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h"
 #import "STUScreen.h"
+#if TARGET_OS_OSX
+#import "stu/STUMemoryPressureMonitor.h"
+#endif
 @interface STUTileLayer : STULayerWithNullDefaultActions
 @end
 @implementation STUTileLayer
@@ -91,6 +92,7 @@ namespace stu_label {
 /// Must be zero-initialized.
 class TiledLayer {
   using SInt = Int32;
+  class Tile;
 public:
   using DrawingBlock = void (^)(CGContext* __nonnull, CGRect, const STUCancellationFlag*);
 
@@ -343,7 +345,63 @@ public:
     isDisplaying_ = false;
   }
 
+  // MARK: - Invalidation
+
+  void invalidateAllTiles() {
+    checkNotDisplaying();
+    if (tiles_.isEmpty()) return;
+    forEachTileIn(tileRect_, [&](Point<SInt> location __unused, Tile*& tile) {
+      if (!tile) return;
+      clearPrerenderTilePointer(*tile);
+      tile->invalidate();
+    });
+    resetRenderStateAfterInvalidation();
+    setNeedsLayout();
+  }
+
+  void invalidateRect(CGRect rect) {
+    checkNotDisplaying();
+    if (tiles_.isEmpty() || tileSize_.width == 0 || tileSize_.height == 0) return;
+
+    // Convert from point coordinates to pixel coordinates.
+    auto pixelBounds = Rect<CGFloat>{rect} * displayScale_;
+    pixelBounds.roundToNearbyInt();
+    // Clamp to layer pixel bounds.
+    Rect<SInt> clampedPixelRect = {
+      Range{max(SInt{0}, truncateFloatTo<SInt>(pixelBounds.x.start)),
+            min(size_.width, truncateFloatTo<SInt>(pixelBounds.x.end))},
+      Range{max(SInt{0}, truncateFloatTo<SInt>(pixelBounds.y.start)),
+            min(size_.height, truncateFloatTo<SInt>(pixelBounds.y.end))}
+    };
+    if (clampedPixelRect.isEmpty()) return;
+
+    Rect<SInt> affectedTileRect = tileRectOverlappingNonNegativeBounds(clampedPixelRect, tileSize_);
+    affectedTileRect.intersect(tileRect_);
+    if (affectedTileRect.isEmpty()) return;
+
+    forEachTileIn(affectedTileRect, [&](Point<SInt> location __unused, Tile*& tile) {
+      if (!tile) return;
+      clearPrerenderTilePointer(*tile);
+      tile->invalidate();
+    });
+    resetRenderStateAfterInvalidation();
+    setNeedsLayout();
+  }
+
 private:
+  void clearPrerenderTilePointer(Tile& tile) {
+    if (prerenderTile1_ == &tile) prerenderTile1_ = nullptr;
+    if (prerenderTile2_ == &tile) prerenderTile2_ = nullptr;
+  }
+
+  void resetRenderStateAfterInvalidation() {
+    visibleTileRect_ = Rect<SInt>{tileRect_.origin(), Size<SInt>{}};
+    prerenderTileRect_ = visibleTileRect_;
+    for (bool& value : sectorPrerendered_) {
+      value = false;
+    }
+  }
+
   static dispatch_queue_t maximumPriorityQueue() {
     STU_STATIC_CONST_ONCE(dispatch_queue_t, queue,
                           dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0));
@@ -524,8 +582,6 @@ private:
   }
 
   // MARK: - Tile iteration
-
-  class Tile;
 
   Tile*& tileAt(SInt x, SInt y) {
     Tile*& tile = tiles_[(y - tileRect_.y.start)*tileColumnCount_ + (x - tileRect_.x.start)];
@@ -1036,6 +1092,18 @@ private:
       layer_.contents = nil;
     }
 
+    /// Cancels any in-flight pre-render task, clears the cached image and layer contents.
+    /// The tile object and its layer are preserved for reuse.
+    void invalidate() {
+      if (task_) {
+        isCancelled_.setCancelled();
+      }
+      awaitTask();
+      isCancelled_.clear();
+      clearLayerImage();
+      image_ = PurgeableImage();
+    }
+
   private:
     bool isUsedByTask() {
       if (task_ == nil) return false;
@@ -1186,6 +1254,26 @@ private:
 #endif
         
 #if TARGET_OS_OSX
+        [STUMemoryPressureMonitor startIfNeeded];
+        NSNotificationCenter* const notificationCenter = NSNotificationCenter.defaultCenter;
+        NSOperationQueue* const mainQueue = NSOperationQueue.mainQueue;
+        [notificationCenter addObserverForName:STUDidReceiveMemoryPressureNotification
+                                        object:nil queue:mainQueue
+                                    usingBlock:^(NSNotification* notification __unused) {
+          releaseMemoryOfAllTiledLayers();
+        }];
+        [notificationCenter addObserverForName:NSApplicationDidHideNotification
+                                        object:nil queue:mainQueue
+                                    usingBlock:^(NSNotification* notification __unused) {
+          releaseMemoryOfAllTiledLayers();
+        }];
+        [notificationCenter addObserverForName:NSApplicationDidChangeScreenParametersNotification
+                                        object:nil queue:mainQueue
+                                    usingBlock:^(NSNotification* notification __unused) {
+          forAllTiledLayers([](TiledLayer& tiledLayer) {
+            tiledLayer.setNeedsLayout();
+          });
+        }];
 #endif
     }
   }
@@ -1338,6 +1426,14 @@ using namespace stu_label;
   [super setBounds:bounds];
   impl.setSize(CGSize{max(0.f, min(0.f, bounds.origin.x) + bounds.size.width),
                       max(0.f, min(0.f, bounds.origin.y) + bounds.size.height)});
+}
+
+- (void)setNeedsRedraw {
+  impl.invalidateAllTiles();
+}
+
+- (void)setNeedsRedrawInRect:(CGRect)rect {
+  impl.invalidateRect(rect);
 }
 
 - (void)layoutSublayers {

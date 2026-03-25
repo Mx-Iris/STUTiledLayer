@@ -1,0 +1,55 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+STUTiledLayer is a high-performance tiled CALayer replacement for rendering large content (long lists, text). Unlike CATiledLayer, it renders the first visible frame synchronously (no flicker), then asynchronously pre-renders tiles ahead of the scroll direction using `NSPurgeableData` for memory-efficient caching.
+
+Originally by Stephan Tolksdorf (2016–2018), now maintained with added multi-platform support (iOS 13+, macOS 10.15+, visionOS 1.0+, Mac Catalyst).
+
+## Build
+
+Xcode project only (no SPM). Single framework target `STUTiledLayer`.
+
+```bash
+# Build (Debug, iOS Simulator)
+xcodebuild -project STUTiledLayer.xcodeproj -scheme STUTiledLayer -sdk iphonesimulator -configuration Debug build 2>&1 | xcsift
+
+# Build (macOS)
+xcodebuild -project STUTiledLayer.xcodeproj -scheme STUTiledLayer -sdk macosx -configuration Debug build 2>&1 | xcsift
+```
+
+No test target exists in the project.
+
+## Architecture
+
+### Core implementation: `STUTiledLayer/STUTiledLayer.mm` (~1350 lines, Objective-C++)
+
+The public `STUTiledLayer` class is a thin Objective-C shell. All logic lives in the C++ `TiledLayer` class (PIMPL pattern) inside `stu_label` namespace:
+
+- **`TiledLayer`** — owns tiles, manages layout/display cycle, drives pre-rendering
+- **`Tile`** (nested class) — one tile: holds a `PurgeableImage`, a `STUTileLayer`, a dispatch task, and a `CancellationFlag`
+- **Rendering flow**: `layoutSublayers` → `TiledLayer::layout()` (compute visible rect, schedule async pre-renders) → `display` → `TiledLayer::display()` (sync-render remaining visible tiles via `dispatch_apply`)
+- Pre-rendering uses `QOS_CLASS_USER_INITIATED` queue, up to 2 tiles ahead in each scroll axis
+
+### Key support files under `STUTiledLayer/stu/`
+
+- **`PurgeableImage.hpp/.mm`** — `NSPurgeableData`-backed pixel storage; tiles auto-evict under memory pressure
+- **`LayerVisibleBoundsObserver.hpp/.mm`** — KVO-based visible-bounds tracking that triggers pre-rendering
+- **`STUMultiplePlatformDefines.h`** — cross-platform type aliases (`STUView`, `STUWindow`, `STUColor`, etc.)
+- **`STUObjCRuntimeWrappers-no-ARC.m`** — ObjC runtime helpers compiled without ARC (`-fno-objc-arc`)
+
+### Language & build details
+
+- C++ standard: `gnu++2b` (target) / `gnu++20` (project)
+- ARC enabled globally except `STUObjCRuntimeWrappers-no-ARC.m`
+- `BUILD_LIBRARY_FOR_DISTRIBUTION = YES` (ABI-stable framework)
+- `Config.xcconfig` defines additional warning flags
+- `stu/module.modulemap` defines the internal `stu` Clang module
+
+## API Surface
+
+`STUTiledLayer.h` exposes only two properties:
+- `drawingBlock` — the block called to draw tile content into a `CGContext`
+- `imageFormat` — optional pixel format configuration for tile bitmaps

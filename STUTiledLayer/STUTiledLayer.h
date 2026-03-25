@@ -18,6 +18,14 @@ STU_EXPORT
 
 @property (nonatomic) STUPredefinedCGImageFormat imageFormat;
 
+/// Invalidates all tile caches and triggers a full redraw.
+/// Unlike re-assigning drawingBlock, this preserves the current block.
+- (void)setNeedsRedraw;
+
+/// Invalidates only the tiles overlapping the given rect (in the layer's coordinate space)
+/// and triggers a redraw of those tiles.
+- (void)setNeedsRedrawInRect:(CGRect)rect;
+
 @end
 
 STU_ASSUME_NONNULL_AND_STRONG_END

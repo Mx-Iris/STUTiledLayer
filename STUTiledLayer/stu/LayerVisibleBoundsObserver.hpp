@@ -57,6 +57,8 @@ public:
 
   STUScreen* screen();
 
+  bool isHostViewFlipped() const { return isHostViewFlipped_; }
+
   void _private_superlayerIsBeingRemovedOrDestroyed(CALayer* superlayer);
   void _private_superlayerMasksToBoundsChanged(CALayer* superlayer, bool masksToBounds);
   void _private_visibleBoundsMayHaveChanged();
@@ -121,6 +123,7 @@ private:
   CGFloat areaScale_{};
   bool visibleBoundsMayHaveChanged_{};
   bool rootSuperlayerIsScrollViewLayer_;
+  bool isHostViewFlipped_{true}; // Default true (matches iOS/UIKit)
 };
 
 } // namespace stu_label

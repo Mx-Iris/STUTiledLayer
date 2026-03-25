@@ -129,14 +129,21 @@ void LayerVisibleBoundsObserver::addMissingSuperlayerObservers() {
     addSuperlayerObserver(layer, sublayer, *this);
     bool isUIScrollViewLayer;
     superlayers_.append(SuperlayerRef{layer, OutIsUIScrollViewLayer{isUIScrollViewLayer}});
-    if (isUIScrollViewLayer) {
-      // Checking that the ScrollView actually masksToBounds and updating superlayers_ in case that
-      // changes doesn't seem worth the effort.
+    if (isUIScrollViewLayer && layer.masksToBounds) {
       rootSuperlayerIsScrollViewLayer_ = true;
       return;
     }
     sublayer = layer;
   } while ((layer = sublayer.superlayer));
+  // Update host view flip state.
+#if TARGET_OS_OSX
+  isHostViewFlipped_ = true; // Default if no view found
+  for (SuperlayerRef& sl : superlayers_.reversed()) {
+    if (!sl.isViewLayer()) continue;
+    isHostViewFlipped_ = static_cast<NSView*>(sl.layer().unretained.delegate).isFlipped;
+    break;
+  }
+#endif
 }
 
 STUScreen* LayerVisibleBoundsObserver::screen() {

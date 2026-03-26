@@ -8,6 +8,7 @@ import AppKit
 class FractalDemoViewController: PlatformViewController {
     private let tiledScrollView = TiledScrollView()
     private var maximumIterations: Int = DemoConstants.fractalDefaultMaxIterations
+    private var redrawWorkItem: DispatchWorkItem?
 
     #if os(iOS)
     private let iterationSlider = UISlider()
@@ -220,8 +221,16 @@ class FractalDemoViewController: PlatformViewController {
         iterationLabel.stringValue = "Iterations: \(maximumIterations)"
         #endif
 
-        updateDrawingBlock()
-        tiledScrollView.redraw()
+        // Throttle redraws: cancel pending work, schedule a new one after a short delay.
+        // This prevents blocking the main thread on every slider event while the
+        // CPU-intensive Mandelbrot computation runs synchronously.
+        redrawWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.updateDrawingBlock()
+            self?.tiledScrollView.redraw()
+        }
+        redrawWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: workItem)
     }
 }
 

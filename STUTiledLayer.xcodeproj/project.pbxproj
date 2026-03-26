@@ -261,8 +261,8 @@
 				"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphoneos*]" = MainMenu.xib;
 				"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*]" = MainMenu.xib;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSMainNibFile = MainMenu;
-				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				"INFOPLIST_KEY_NSMainNibFile[sdk=macosx*]" = MainMenu;
+				"INFOPLIST_KEY_NSPrincipalClass[sdk=macosx*]" = NSApplication;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -289,8 +289,8 @@
 				"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphoneos*]" = MainMenu.xib;
 				"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*]" = MainMenu.xib;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSMainNibFile = MainMenu;
-				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				"INFOPLIST_KEY_NSMainNibFile[sdk=macosx*]" = MainMenu;
+				"INFOPLIST_KEY_NSPrincipalClass[sdk=macosx*]" = NSApplication;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

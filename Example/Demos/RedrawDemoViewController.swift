@@ -9,6 +9,7 @@ class RedrawDemoViewController: PlatformViewController {
     private let tiledScrollView = TiledScrollView()
     private var tapCountsByCell: [String: Int] = [:]
     private var redrawCountsByCell: [String: Int] = [:]
+    private let cellStateLock = NSLock()
 
     private let clockCellPositions: [(row: Int, column: Int)] = [
         (row: 1, column: 1),
@@ -72,11 +73,12 @@ class RedrawDemoViewController: PlatformViewController {
                     height: cellSize
                 )
 
-                // Increment redraw count for this cell
+                // Read/write cell state under lock (drawingBlock is called concurrently)
+                cellStateLock.lock()
                 let currentRedrawCount = (redrawCountsByCell[cellKey] ?? 0) + 1
                 redrawCountsByCell[cellKey] = currentRedrawCount
-
                 let tapCount = tapCountsByCell[cellKey] ?? 0
+                cellStateLock.unlock()
                 let isClockCell = clockCellPositions.contains { $0.row == row && $0.column == column }
 
                 // Fill cell background based on state
@@ -177,7 +179,9 @@ class RedrawDemoViewController: PlatformViewController {
         let column = Int(floor(point.x / cellSize))
         let row = Int(floor(point.y / cellSize))
         let cellKey = "\(row),\(column)"
+        cellStateLock.lock()
         tapCountsByCell[cellKey] = (tapCountsByCell[cellKey] ?? 0) + 1
+        cellStateLock.unlock()
 
         let cellRect = CGRect(
             x: CGFloat(column) * cellSize,

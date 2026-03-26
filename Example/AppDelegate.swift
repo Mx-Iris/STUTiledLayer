@@ -43,10 +43,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window?.contentViewController = tabController
         window?.center()
         window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         return true
     }
+
 }
 #endif

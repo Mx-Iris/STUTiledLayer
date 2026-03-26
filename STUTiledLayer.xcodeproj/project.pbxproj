@@ -63,11 +63,6 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		897454F2A2BE41BBEF616D66 /* Example */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
-			name = Example;
 			path = Example;
 			sourceTree = "<group>";
 		};
@@ -263,7 +258,11 @@
 				BUNDLE_IDENTIFIER = com.JH.STUTiledLayer.Example;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = D5Q73692VW;
+				"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphoneos*]" = MainMenu.xib;
+				"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*]" = MainMenu.xib;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSMainNibFile = MainMenu;
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -287,7 +286,11 @@
 				BUNDLE_IDENTIFIER = com.JH.STUTiledLayer.Example;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = D5Q73692VW;
+				"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphoneos*]" = MainMenu.xib;
+				"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*]" = MainMenu.xib;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSMainNibFile = MainMenu;
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

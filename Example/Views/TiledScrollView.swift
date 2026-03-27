@@ -30,6 +30,16 @@ class TiledScrollView: PlatformView {
         set { tiledLayer.imageFormat = newValue }
     }
 
+    var tileSizeMode: STUTiledLayer.TileSizeMode {
+        get { tiledLayer.tileSizeMode }
+        set { tiledLayer.tileSizeMode = newValue }
+    }
+
+    var customTileSize: CGSize {
+        get { tiledLayer.customTileSize }
+        set { tiledLayer.customTileSize = newValue }
+    }
+
     func redraw() {
         tiledLayer.setNeedsRedraw()
     }

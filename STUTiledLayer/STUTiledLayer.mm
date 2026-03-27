@@ -127,6 +127,28 @@ public:
     setNeedsLayout();
   }
 
+  STUTileSizeMode tileSizeMode() const { return tileSizeMode_; }
+
+  void setTileSizeMode(STUTileSizeMode mode) {
+    if (tileSizeMode_ == mode) return;
+    checkNotDisplaying();
+    tileSizeMode_ = mode;
+    resizeTiles(size_);
+    setNeedsLayout();
+  }
+
+  CGSize customTileSize() const { return customTileSize_; }
+
+  void setCustomTileSize(CGSize size) {
+    if (CGSizeEqualToSize(customTileSize_, size)) return;
+    checkNotDisplaying();
+    customTileSize_ = size;
+    if (tileSizeMode_ == STUTileSizeModeCustom) {
+      resizeTiles(size_);
+      setNeedsLayout();
+    }
+  }
+
   void setContentsScale(CGFloat contentsScale) {
     if (contentsScale_ == contentsScale) return;
     checkNotDisplaying();
@@ -553,15 +575,36 @@ private:
     screenSize_ = Size{truncatePositiveFloatTo<SInt>(screenSize.width),
                        truncatePositiveFloatTo<SInt>(screenSize.height)};
 
-    CGFloat w = min(screenSize.width*1.25f, layerSize_.width*displayScale_);
-    const CGFloat a1 = w*screenSize.height;
-    const CGFloat a2 = min(screenSize.height*1.25f, layerSize_.width*displayScale_)
-                       *screenSize.width;
-    const bool isLarge = max(screenSize.width, screenSize.height) > 1900;
-    const CGFloat a = max(a1, a2)*(isLarge ? 0.25f : CGFloat{1}/3);
-    w = nearbyint(w);
-    tileSize_ = Size{truncatePositiveFloatTo<SInt>(w),
-                     truncatePositiveFloatTo<SInt>((a/w) + 1)};
+    if (tileSizeMode_ == STUTileSizeModeAutomatic) {
+      CGFloat w = min(screenSize.width*1.25f, layerSize_.width*displayScale_);
+      const CGFloat a1 = w*screenSize.height;
+      const CGFloat a2 = min(screenSize.height*1.25f, layerSize_.width*displayScale_)
+                         *screenSize.width;
+      const bool isLarge = max(screenSize.width, screenSize.height) > 1900;
+      const CGFloat a = max(a1, a2)*(isLarge ? 0.25f : CGFloat{1}/3);
+      w = nearbyint(w);
+      tileSize_ = Size{truncatePositiveFloatTo<SInt>(w),
+                       truncatePositiveFloatTo<SInt>((a/w) + 1)};
+    } else {
+      CGFloat tileSideInPoints;
+      switch (tileSizeMode_) {
+        case STUTileSizeModeSmall:  tileSideInPoints = 128; break;
+        case STUTileSizeModeMedium: tileSideInPoints = 256; break;
+        case STUTileSizeModeLarge:  tileSideInPoints = 512; break;
+        case STUTileSizeModeCustom: {
+          // Clamp each dimension to [32, 1024] points.
+          const CGFloat clampedWidth = max(CGFloat{32}, min(customTileSize_.width, CGFloat{1024}));
+          const CGFloat clampedHeight = max(CGFloat{32}, min(customTileSize_.height, CGFloat{1024}));
+          tileSize_ = Size{truncatePositiveFloatTo<SInt>(nearbyint(clampedWidth * displayScale_)),
+                           truncatePositiveFloatTo<SInt>(nearbyint(clampedHeight * displayScale_))};
+          return;
+        }
+        default: tileSideInPoints = 256; break;
+      }
+      const SInt tileSideInPixels = truncatePositiveFloatTo<SInt>(
+                                      nearbyint(tileSideInPoints * displayScale_));
+      tileSize_ = Size{tileSideInPixels, tileSideInPixels};
+    }
   }
 
   // MARK: - Tile rects
@@ -1339,6 +1382,8 @@ private:
   bool isHostViewFlipped_{true};
 #endif
   STUPredefinedCGImageFormat imageFormat_{STUPredefinedCGImageFormatRGB};
+  STUTileSizeMode tileSizeMode_{STUTileSizeModeAutomatic};
+  CGSize customTileSize_{}; ///< In points. Only used when tileSizeMode_ == STUTileSizeModeCustom.
 
   enum PrerenderSectorIndex {
     bottomSectorIndex = 0, topSectorIndex, rightSectorIndex, leftSectorIndex
@@ -1418,6 +1463,8 @@ using namespace stu_label;
     STUTiledLayer* const other = static_cast<STUTiledLayer*>(layer);
     impl.setDrawingBlock(other.drawingBlock);
     impl.setImageFormat(other.imageFormat);
+    impl.setCustomTileSize(other.customTileSize);
+    impl.setTileSizeMode(other.tileSizeMode);
     // The other parameters have already been set by the base class initializer.
   }
   return self;
@@ -1435,6 +1482,20 @@ using namespace stu_label;
 }
 - (void)setImageFormat:(STUPredefinedCGImageFormat)imageFormat {
   impl.setImageFormat(imageFormat);
+}
+
+- (STUTileSizeMode)tileSizeMode {
+  return impl.tileSizeMode();
+}
+- (void)setTileSizeMode:(STUTileSizeMode)tileSizeMode {
+  impl.setTileSizeMode(tileSizeMode);
+}
+
+- (CGSize)customTileSize {
+  return impl.customTileSize();
+}
+- (void)setCustomTileSize:(CGSize)customTileSize {
+  impl.setCustomTileSize(customTileSize);
 }
 
 - (void)setContentsFormat:(NSString* __unsafe_unretained)contentsFormat {

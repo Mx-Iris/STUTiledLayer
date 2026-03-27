@@ -25,6 +25,10 @@ enum DemoConstants {
     static let redrawCellSize: CGFloat = 200
     static let clockUpdateInterval: TimeInterval = 1.0
 
+    // MARK: - Tile Size Demo
+    static let tileSizeCanvasSize = CGSize(width: 5000, height: 5000)
+    static let tileSizeCellSize: CGFloat = 80
+
     // MARK: - Compare Demo
     static let compareCanvasSize = CGSize(width: 5000, height: 5000)
 

@@ -23,7 +23,10 @@ class MainTabController: UITabBarController {
         let compareViewController = CompareDemoViewController()
         compareViewController.tabBarItem = UITabBarItem(title: "Compare", image: UIImage(systemName: "square.split.2x1"), tag: 4)
 
-        return [gridViewController, textViewController, fractalViewController, redrawViewController, compareViewController]
+        let tileSizeViewController = TileSizeDemoViewController()
+        tileSizeViewController.tabBarItem = UITabBarItem(title: "Tile Size", image: UIImage(systemName: "square.resize"), tag: 5)
+
+        return [gridViewController, textViewController, fractalViewController, redrawViewController, compareViewController, tileSizeViewController]
     }
 }
 
@@ -41,6 +44,7 @@ class MainTabController: NSTabViewController {
             ("Fractal", "sparkles", FractalDemoViewController()),
             ("Redraw", "arrow.clockwise", RedrawDemoViewController()),
             ("Compare", "square.split.2x1", CompareDemoViewController()),
+            ("Tile Size", "square.resize", TileSizeDemoViewController()),
         ]
 
         for (title, imageName, viewController) in demoEntries {

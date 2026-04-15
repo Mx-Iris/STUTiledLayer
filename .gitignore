@@ -2,3 +2,6 @@
 project.xcworkspace
 xcuserdata
 .superpowers
+
+# xcframework build artifact
+build/

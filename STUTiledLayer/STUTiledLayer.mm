@@ -1,3 +1,6 @@
+// Copyright 2018 Stephan Tolksdorf
+// Copyright 2025-2026 Mx-Iris
+
 #import "STUTiledLayer.h"
 
 #import "stu/CancellationFlag.hpp"

@@ -1,9 +1,9 @@
 //
 //  STUMultiplePlatformDefines.h
-//  STULabel
+//  STUTiledLayer
 //
 //  Created by JH on 12/16/24.
-//  Copyright © 2024 STULabel. All rights reserved.
+//  Copyright © 2024 STUTiledLayer. All rights reserved.
 //
 
 #ifndef STUMultiplePlatformDefines_h

@@ -1,9 +1,9 @@
 //
 //  STUMultiplePlatformAdapter.h
-//  STULabel
+//  STUTiledLayer
 //
 //  Created by JH on 2024/12/16.
-//  Copyright © 2024 STULabel. All rights reserved.
+//  Copyright © 2024 STUTiledLayer. All rights reserved.
 //
 
 #import <Foundation/Foundation.h>

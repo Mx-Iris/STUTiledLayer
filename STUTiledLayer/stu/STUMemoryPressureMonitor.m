@@ -1,4 +1,4 @@
-// Copyright 2026 STUTiledLayer
+// Copyright 2025-2026 Mx-Iris
 
 #import "STUMemoryPressureMonitor.h"
 

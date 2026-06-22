@@ -10,7 +10,7 @@ Originally by Stephan Tolksdorf (2016–2018), now maintained with added multi-p
 
 ## Build
 
-Xcode project only (no SPM). Single framework target `STUTiledLayer`.
+Single framework target `STUTiledLayer`. It builds as an Xcode framework and is also distributed as a binary `xcframework` through Swift Package Manager (see `Package.swift` and `Scripts/build-xcframework.sh`).
 
 ```bash
 # Build (Debug, iOS Simulator)
@@ -19,6 +19,16 @@ xcodebuild -project STUTiledLayer.xcodeproj -scheme STUTiledLayer -sdk iphonesim
 # Build (macOS)
 xcodebuild -project STUTiledLayer.xcodeproj -scheme STUTiledLayer -sdk macosx -configuration Debug build 2>&1 | xcsift
 ```
+
+### Binary distribution (Swift Package Manager)
+
+`Package.swift` exposes `STUTiledLayer` as a `.binaryTarget` pointing at an `xcframework` zip attached to a GitHub Release. Rebuild and re-zip the artifact with:
+
+```bash
+./Scripts/build-xcframework.sh
+```
+
+This archives every installed platform slice (iOS device + simulator, macOS, Mac Catalyst, visionOS device + simulator), combines them into `build/STUTiledLayer.xcframework`, zips it, and prints the SPM checksum. Any platform whose runtime isn't installed is skipped with a warning (e.g. visionOS when its platform component isn't downloaded). After building, upload `build/STUTiledLayer.xcframework.zip` to a new GitHub Release, then update the `url` and `checksum` in `Package.swift`.
 
 No test target exists in the project.
 
@@ -45,7 +55,7 @@ The public `STUTiledLayer` class is a thin Objective-C shell. All logic lives in
 - C++ standard: `gnu++2b` (target) / `gnu++20` (project)
 - ARC enabled globally except `STUObjCRuntimeWrappers-no-ARC.m`
 - `BUILD_LIBRARY_FOR_DISTRIBUTION = YES` (ABI-stable framework)
-- `Config.xcconfig` defines additional warning flags
+- `Config.xcconfig` lists extra warning flags but is **not** wired up as a base configuration; the internal `stu` C++ headers' `-Wnullability-completeness` warnings are silenced via the target's `WARNING_CFLAGS` build setting (`$(inherited) -Wno-nullability-completeness`)
 - `stu/module.modulemap` defines the internal `stu` Clang module
 
 ## API Surface

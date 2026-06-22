@@ -51,19 +51,19 @@ STUCGImageFormat stuCGImageFormat(STUPredefinedCGImageFormat format,
       colorSpace = extendedSRGB;
       bitsPerComponent = 16;
       bitsPerPixel = 64;
-      bitmapInfo = kCGBitmapFloatComponents
-                 | kCGImageByteOrder16Little
-                 | (withoutAlpha ? kCGImageAlphaNoneSkipLast        // RGBX16
-                                 : kCGImageAlphaPremultipliedLast); // RGBA16
+      bitmapInfo = (CGBitmapInfo)((uint32_t)kCGBitmapFloatComponents
+                                | (uint32_t)kCGImageByteOrder16Little
+                                | (uint32_t)(withoutAlpha ? kCGImageAlphaNoneSkipLast        // RGBX16
+                                                          : kCGImageAlphaPremultipliedLast)); // RGBA16
       break;
     }
     STU_FALLTHROUGH
   case STUPredefinedCGImageFormatRGB:
     colorSpace = sRGB;
     bitsPerPixel = 32;
-    bitmapInfo = kCGBitmapByteOrder32Little
-               | (withoutAlpha ? kCGImageAlphaNoneSkipFirst        // BGRX8
-                               : kCGImageAlphaPremultipliedFirst); // BGRA8
+    bitmapInfo = (CGBitmapInfo)((uint32_t)kCGBitmapByteOrder32Little
+                              | (uint32_t)(withoutAlpha ? kCGImageAlphaNoneSkipFirst        // BGRX8
+                                                        : kCGImageAlphaPremultipliedFirst)); // BGRA8
     break;
   }
   return (STUCGImageFormat){

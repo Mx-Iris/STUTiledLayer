@@ -28,7 +28,11 @@ xcodebuild -project STUTiledLayer.xcodeproj -scheme STUTiledLayer -sdk macosx -c
 ./Scripts/build-xcframework.sh
 ```
 
-This archives every installed platform slice (iOS device + simulator, macOS, Mac Catalyst, visionOS device + simulator), combines them into `build/STUTiledLayer.xcframework`, zips it, and prints the SPM checksum. Any platform whose runtime isn't installed is skipped with a warning (e.g. visionOS when its platform component isn't downloaded). After building, upload `build/STUTiledLayer.xcframework.zip` to a new GitHub Release, then update the `url` and `checksum` in `Package.swift`.
+This archives every installed platform slice (iOS device + simulator, macOS, Mac Catalyst, visionOS device + simulator), combines them into `build/STUTiledLayer.xcframework`, zips it, and prints the SPM checksum. Any platform whose runtime isn't installed is skipped with a warning (e.g. visionOS when its platform component isn't downloaded). Pass `STU_PLATFORMS` (comma-separated slice labels, e.g. `iOS,iOS-Simulator,macOS,macCatalyst`) to restrict the slice set.
+
+Releases are automated by the **Release** GitHub Actions workflow (`.github/workflows/release.yml`), triggered via `workflow_dispatch` with a version number. CI builds the xcframework (4 slices; visionOS is skipped on the runner via `STU_PLATFORMS`), rewrites the `url`/`checksum` in `Package.swift`, commits, tags, pushes, and publishes the Release. The tag is created after the checksum is written, so it always matches the published artifact. To publish manually instead, run the script, upload `build/STUTiledLayer.xcframework.zip` to a new GitHub Release, then update the `url` and `checksum` in `Package.swift`.
+
+Note: the repo is currently private, so SPM cannot fetch the binary artifact anonymously (GitHub returns 404 for private release assets even with a token, and SPM only uses the browser download URL). Distribution works once the repo is made public.
 
 No test target exists in the project.
 

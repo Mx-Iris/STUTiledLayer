@@ -41,6 +41,24 @@ PLATFORMS=(
     "visionOS-Simulator|generic/platform=visionOS Simulator"
 )
 
+# Optionally restrict to a subset of platforms via STU_PLATFORMS (a
+# comma-separated list of labels), e.g.
+# STU_PLATFORMS="iOS,iOS-Simulator,macOS,macCatalyst". When unset, all platforms
+# are attempted. CI uses this to produce a deterministic slice set.
+if [ -n "${STU_PLATFORMS:-}" ]; then
+    IFS=',' read -ra wanted_labels <<< "$STU_PLATFORMS"
+    filtered_platforms=()
+    for entry in "${PLATFORMS[@]}"; do
+        entry_label="${entry%%|*}"
+        for wanted_label in "${wanted_labels[@]}"; do
+            if [ "$entry_label" = "$wanted_label" ]; then
+                filtered_platforms+=("$entry")
+            fi
+        done
+    done
+    PLATFORMS=("${filtered_platforms[@]}")
+fi
+
 # Pipe xcodebuild output through xcsift when it's installed (per project
 # convention). When xcsift is missing, run xcodebuild directly. `set -o pipefail`
 # ensures real xcodebuild failures still propagate through either path.

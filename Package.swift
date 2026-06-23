@@ -17,8 +17,8 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "STUTiledLayer",
-            url: "https://github.com/Mx-Iris/STUTiledLayer/releases/download/1.0.0/STUTiledLayer.xcframework.zip",
-            checksum: "f9c6ac576af1dd321df5f3937bc04f49fc82d13538a9fd304df88d08f9b593db"
+            url: "https://github.com/Mx-Iris/STUTiledLayer/releases/download/1.1.0/STUTiledLayer.xcframework.zip",
+            checksum: "c56dd7bd5da1c105d329d81da333dcfdf91255356da865c1c8936ea804f0cd4c"
         ),
     ]
 )

@@ -1,0 +1,119 @@
+# STUTiledLayer
+
+A high-performance tiled `CALayer` replacement for rendering large content such as long lists and text.
+
+Unlike `CATiledLayer`, STUTiledLayer renders the first visible frame **synchronously** (no flicker when appearing or resizing), then **asynchronously pre-renders** tiles ahead of the scroll direction. Tile bitmaps are cached in `NSPurgeableData`, so they are evicted automatically under memory pressure.
+
+STUTiledLayer is derived from [STULabel](https://github.com/stephan-tolksdorf/STULabel) by Stephan Tolksdorf, extended with multi-platform support and Swift Package Manager distribution.
+
+## Features
+
+- **Synchronous first frame** — no flash of blank tiles on appearance or resize.
+- **Asynchronous pre-rendering** ahead of the scroll direction (up to two tiles ahead per axis) on a `QOS_CLASS_USER_INITIATED` queue.
+- **Memory-efficient cache** backed by `NSPurgeableData`; tiles auto-evict under memory pressure.
+- **Larger tiles** than `CATiledLayer`, with configurable tile sizing.
+- **Cancellable drawing** — the drawing block receives an `STUCancellationFlag` so stale, off-screen work can bail out early.
+- **Configurable pixel format** for tile bitmaps via `imageFormat`.
+
+## Requirements
+
+| Platform | Minimum version |
+| --- | --- |
+| iOS | 13.0 |
+| Mac Catalyst | 13.0 |
+| macOS | 10.15 |
+| visionOS | 1.0 |
+
+> **Note:** The pre-built binary `xcframework` currently ships iOS (device + simulator), macOS, and Mac Catalyst slices. visionOS slices will be added in a future release; until then, build for visionOS from source.
+
+## Installation
+
+### Swift Package Manager
+
+Add the package to your `Package.swift`:
+
+```swift
+dependencies: [
+    .package(url: "https://github.com/Mx-Iris/STUTiledLayer.git", from: "1.0.0"),
+],
+```
+
+…then add `STUTiledLayer` to your target's dependencies:
+
+```swift
+.target(
+    name: "YourTarget",
+    dependencies: ["STUTiledLayer"]
+),
+```
+
+Or in Xcode: **File ▸ Add Package Dependencies…** and enter the repository URL.
+
+## Usage
+
+```swift
+import STUTiledLayer
+
+let tiledLayer = STUTiledLayer()
+
+// Called on demand to draw the content of each tile.
+tiledLayer.drawingBlock = { context, rect, cancellationFlag in
+    // Draw the content for `rect` into `context`.
+    // For long drawing, check `cancellationFlag` to abandon stale work.
+}
+
+tiledLayer.frame = CGRect(x: 0, y: 0, width: 1024, height: 100_000)
+hostView.layer.addSublayer(tiledLayer)
+```
+
+### Tile sizing
+
+```swift
+tiledLayer.tileSizeMode = .automatic   // default: wide tiles tuned for vertical scrolling
+tiledLayer.tileSizeMode = .medium      // fixed 256×256 pt tiles (also .small / .large)
+
+tiledLayer.tileSizeMode = .custom
+tiledLayer.customTileSize = CGSize(width: 512, height: 512) // each dimension clamped to [32, 1024]
+```
+
+### Invalidation
+
+```swift
+tiledLayer.setNeedsRedraw()                  // invalidate every tile and redraw
+tiledLayer.setNeedsRedraw(in: dirtyRect)     // invalidate only tiles overlapping a rect
+```
+
+See the [`Example`](Example) app for runnable demos (text, fractal, grid, redraw, tile-size, and a side-by-side comparison against `CATiledLayer`).
+
+## Building the xcframework
+
+To rebuild the binary artifact locally:
+
+```bash
+./Scripts/build-xcframework.sh
+```
+
+This archives every installed platform slice, combines them into `build/STUTiledLayer.xcframework`, zips it, and prints the Swift Package Manager checksum. Platforms whose runtime isn't installed are skipped with a warning. To restrict the slice set, pass `STU_PLATFORMS`, e.g.:
+
+```bash
+STU_PLATFORMS="iOS,iOS-Simulator,macOS,macCatalyst" ./Scripts/build-xcframework.sh
+```
+
+## Releasing
+
+Releases are automated with GitHub Actions. Trigger the **Release** workflow manually (Actions ▸ Release ▸ Run workflow) and enter the version, e.g. `1.1.0`. The workflow:
+
+1. builds the xcframework and computes its checksum,
+2. updates `url` and `checksum` in `Package.swift`,
+3. commits, tags the version, and pushes,
+4. creates the GitHub Release and uploads the zip.
+
+Because the tag is created **after** the checksum is written, the tag always points at a commit whose `Package.swift` matches the published artifact.
+
+## Credits
+
+STUTiledLayer is derived from [STULabel](https://github.com/stephan-tolksdorf/STULabel) by Stephan Tolksdorf. See [`NOTICE`](NOTICE) for attribution details.
+
+## License
+
+BSD 2-Clause License. See [`LICENSE`](LICENSE).

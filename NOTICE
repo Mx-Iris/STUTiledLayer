@@ -1,0 +1,15 @@
+STUTiledLayer
+
+This product is derived from STULabel by Stephan Tolksdorf
+(https://github.com/stephan-tolksdorf/STULabel), distributed under the
+BSD 2-Clause License.
+
+Original work:
+    Copyright (c) 2016-2018, Stephan Tolksdorf. All rights reserved.
+
+Modifications (multi-platform support, Swift Package Manager distribution,
+build warning fixes, and related changes):
+    Copyright (c) 2025-2026, Mx-Iris. All rights reserved.
+
+The BSD 2-Clause License applies to both the original work and the
+modifications. See the LICENSE file for the full text.

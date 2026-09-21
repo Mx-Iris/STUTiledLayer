@@ -20,8 +20,8 @@ STUTiledLayer is derived from [STULabel](https://github.com/stephan-tolksdorf/ST
 | Platform | Minimum version |
 | --- | --- |
 | iOS | 13.0 |
-| Mac Catalyst | 13.0 |
-| macOS | 10.15 |
+| Mac Catalyst | 13.1 (Intel), 14.0 (Apple Silicon) |
+| macOS | 10.15 (Intel), 11.0 (Apple Silicon) |
 | visionOS | 1.0 |
 
 > **Note:** The pre-built binary `xcframework` currently ships iOS (device + simulator), macOS, and Mac Catalyst slices. visionOS slices will be added in a future release; until then, build for visionOS from source.
@@ -34,7 +34,7 @@ Add the package to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Mx-Iris/STUTiledLayer.git", from: "1.0.0"),
+    .package(url: "https://github.com/Mx-Iris/STUTiledLayer.git", from: "1.1.1"),
 ],
 ```
 
@@ -48,6 +48,15 @@ dependencies: [
 ```
 
 Or in Xcode: **File ▸ Add Package Dependencies…** and enter the repository URL.
+
+Starting with 1.1.1, the pre-built XCFramework contains **static frameworks**.
+Link the package product from each target that uses it; no runtime embedding is
+required. When adding the XCFramework manually, select **Do Not Embed**. Remove
+any explicit **Embed Frameworks** entry left over from an earlier release.
+
+The Swift Package library product continues to use automatic linkage selection;
+its binary target supplies the static framework. Platform categories are compiled
+alongside referenced functions so they are included when the static library is linked.
 
 ## Usage
 

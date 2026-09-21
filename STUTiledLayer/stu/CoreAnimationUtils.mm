@@ -1,4 +1,5 @@
 // Copyright 2018 Stephan Tolksdorf
+// Copyright 2024–2026 Mx-Iris
 
 #import "CoreAnimationUtils.hpp"
 
@@ -61,3 +62,12 @@ void setContentsImageFormat(CALayer* __unsafe_unretained layer, STUPredefinedCGI
 }
 
 } // namespace stu_label
+
+#if TARGET_OS_OSX
+// Keep the category with referenced functions so static linking includes it.
+@implementation NSView (STUMultiplePlatformAdapter_AppKit)
++ (CGFloat)inheritedAnimationDuration {
+  return 0;
+}
+@end
+#endif

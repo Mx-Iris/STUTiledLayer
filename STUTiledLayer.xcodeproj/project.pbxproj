@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		413FC533A7A66E5E17D873ED /* STUTiledLayer.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E95F0C762D8BC6C500C3A78F /* STUTiledLayer.framework */; };
-		9F548E17ED9494DBB434AB58 /* STUTiledLayer.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E95F0C762D8BC6C500C3A78F /* STUTiledLayer.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -21,27 +20,13 @@
 		};
 /* End PBXContainerItemProxy section */
 
-/* Begin PBXCopyFilesBuildPhase section */
-		7F49EA3606363CC7B852B74C /* Embed Frameworks */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			files = (
-				9F548E17ED9494DBB434AB58 /* STUTiledLayer.framework in Embed Frameworks */,
-			);
-			name = "Embed Frameworks";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXCopyFilesBuildPhase section */
-
 /* Begin PBXFileReference section */
 		A1B2C3D4E5F60718A1B2C3D4 /* Example.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Example.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E95F0C762D8BC6C500C3A78F /* STUTiledLayer.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = STUTiledLayer.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		E95F0C7B2D8BC6C500C3A78F /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+		E95F0C7B2D8BC6C500C3A78F /* Exceptions for "STUTiledLayer" folder in "STUTiledLayer" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			additionalCompilerFlagsByRelativePath = {
 				"stu/STUObjCRuntimeWrappers-no-ARC.m" = "-fno-objc-arc";
@@ -49,6 +34,11 @@
 			membershipExceptions = (
 				Config.xcconfig,
 			);
+			platformFiltersByRelativePath = {
+				"stu/STUMemoryPressureMonitor.m" = (
+					macos,
+				);
+			};
 			publicHeaders = (
 				STUCancellationFlag.h,
 				STUDefines.h,
@@ -69,7 +59,7 @@
 		E95F0C782D8BC6C500C3A78F /* STUTiledLayer */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				E95F0C7B2D8BC6C500C3A78F /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
+				E95F0C7B2D8BC6C500C3A78F /* Exceptions for "STUTiledLayer" folder in "STUTiledLayer" target */,
 			);
 			path = STUTiledLayer;
 			sourceTree = "<group>";
@@ -133,7 +123,6 @@
 				8D0152132B88E35B8B6935C3 /* Sources */,
 				12A2E845B2487C83155B1FCE /* Frameworks */,
 				218471EB7A8858BE55D065A2 /* Resources */,
-				7F49EA3606363CC7B852B74C /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
@@ -334,6 +323,7 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/Frameworks",
 				);
+				MACH_O_TYPE = staticlib;
 				MACOSX_DEPLOYMENT_TARGET = 10.15;
 				MARKETING_VERSION = 1.0;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
@@ -348,7 +338,10 @@
 				SWIFT_INSTALL_OBJC_HEADER = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2,7";
-				WARNING_CFLAGS = "$(inherited) -Wno-nullability-completeness";
+				WARNING_CFLAGS = (
+					"$(inherited)",
+					"-Wno-nullability-completeness",
+				);
 				XROS_DEPLOYMENT_TARGET = 1.0;
 			};
 			name = Debug;
@@ -380,6 +373,7 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/Frameworks",
 				);
+				MACH_O_TYPE = staticlib;
 				MACOSX_DEPLOYMENT_TARGET = 10.15;
 				MARKETING_VERSION = 1.0;
 				MODULE_VERIFIER_SUPPORTED_LANGUAGES = "objective-c objective-c++";
@@ -394,7 +388,10 @@
 				SWIFT_INSTALL_OBJC_HEADER = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2,7";
-				WARNING_CFLAGS = "$(inherited) -Wno-nullability-completeness";
+				WARNING_CFLAGS = (
+					"$(inherited)",
+					"-Wno-nullability-completeness",
+				);
 				XROS_DEPLOYMENT_TARGET = 1.0;
 			};
 			name = Release;

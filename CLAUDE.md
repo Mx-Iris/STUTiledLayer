@@ -10,7 +10,7 @@ Originally by Stephan Tolksdorf (2016–2018), now maintained with added multi-p
 
 ## Build
 
-Single framework target `STUTiledLayer`. It builds as an Xcode framework and is also distributed as a binary `xcframework` through Swift Package Manager (see `Package.swift` and `Scripts/build-xcframework.sh`).
+Single framework target `STUTiledLayer`. It builds as a static Xcode framework and is also distributed as a binary `xcframework` through Swift Package Manager (see `Package.swift` and `Scripts/build-xcframework.sh`). Consumers link it without embedding the framework. The package library product keeps automatic linkage selection.
 
 ```bash
 # Build (Debug, iOS Simulator)
@@ -61,6 +61,7 @@ The public `STUTiledLayer` class is a thin Objective-C shell. All logic lives in
 - `BUILD_LIBRARY_FOR_DISTRIBUTION = YES` (ABI-stable framework)
 - `Config.xcconfig` lists extra warning flags but is **not** wired up as a base configuration; the internal `stu` C++ headers' `-Wnullability-completeness` warnings are silenced via the target's `WARNING_CFLAGS` build setting (`$(inherited) -Wno-nullability-completeness`)
 - `stu/module.modulemap` defines the internal `stu` Clang module
+- `STUMemoryPressureMonitor.m` is compiled only for native macOS. Screen categories live with the referenced functions in `STUMainScreenProperties.m`, and the AppKit animation category lives in `CoreAnimationUtils.mm`, so static linking retains them without category-only archive members.
 
 ## API Surface
 

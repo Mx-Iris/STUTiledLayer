@@ -98,9 +98,9 @@ tiledLayer.setNeedsRedrawIn(dirtyRectangle)  // redraw only the content inside a
 ```
 
 `setNeedsRedrawIn(_:)` rounds the rect out to whole pixels, so pass the whole area whose
-appearance changed, including strokes and antialiased edges. Tiles on screen keep their cached
-pixels outside the rect and only the rect is drawn again, which keeps small edits cheap even with
-large tiles.
+appearance changed, including strokes and antialiased edges. Tiles in the visible area keep their
+cached pixels outside the rect and only the rect is drawn again, which keeps small edits cheap even
+with large tiles.
 
 ### Moving cached content
 

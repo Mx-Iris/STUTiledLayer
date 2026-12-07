@@ -58,7 +58,7 @@
 ## 提议方案
 
 1. **基准进仓库。** 把探针整理成 `Benchmarks/TiledLayerBenchmark.swift`，配一个 `Scripts/run-benchmark.sh`：构建 Release 版框架、用 `swiftc -O` 编译基准并运行，构建产物目录由参数指定。帧与帧之间改为运行主 run loop，让步骤 4 的预渲染续排能在帧间推进。
-2. **瓦片内局部重绘。** 瓦片新增「待重画区域」`dirtyFrame_`（像素坐标）。`invalidateRect` 把矩形向外取整到整像素；对**有图层且图层正显示图像、没有后台任务**的瓦片，只把相交部分并入 `dirtyFrame_`，旧图像继续显示；待重画区域达到瓦片面积一半时退回整块失效；其余瓦片照旧整块失效。`layout()` 把带待重画区域的可见瓦片放进显示列表；`display()` 用 `PurgeableImage::copyingPixels` 新分配缓冲区、复制旧像素，把上下文裁剪到待重画区域、清空后只对该区域调用绘制回调，再替换图层内容。维持一个不变量：**只有带图层的瓦片才可能有待重画区域**，瓦片失去图层时丢弃它的图像。`moveContents` 与 `resizeTiles` 不把带待重画区域的瓦片当作像素来源。
+2. **瓦片内局部重绘。** 瓦片新增「待重画区域」`dirtyFrame_`（像素坐标）。`invalidateRect` 把矩形向外取整到整像素；对**与可见区域相交、有图层且图层正显示图像、没有后台任务**的瓦片，只把相交部分并入 `dirtyFrame_`，旧图像继续显示；待重画区域达到瓦片面积一半时退回整块失效；其余瓦片照旧整块失效。`layout()` 把带待重画区域的可见瓦片放进显示列表；`display()` 用 `PurgeableImage::copyingPixels` 新分配缓冲区、复制旧像素，把上下文裁剪到待重画区域、清空后只对该区域调用绘制回调，再替换图层内容。维持一个不变量：**只有带图层的瓦片才可能有待重画区域**，瓦片失去图层时丢弃它的图像。`moveContents` 与 `resizeTiles` 不把带待重画区域的瓦片当作像素来源。
 3. **分条并行绘制。** `display()` 里需要整块绘制的瓦片，在可见瓦片数少于可用核数时切成若干横带：先为整块瓦片分配缓冲区，再对「瓦片 × 横带」的工作项 `dispatch_apply`，每条横带在缓冲区的对应行区间上建上下文，只对该横带调用绘制回调。横带高度不小于 64 像素，工作项总数约为可用核数的两倍。后台预渲染不分条。
 4. **预渲染调度。** 两个固定槽位改为最多 `prerenderTaskLimit()` 个（可用核数的一半，限制在 2 到 4 之间）。每次布局把空闲槽位填满：先纵向扇区，再横向扇区；`display()` 画完可见瓦片后也填一次，因为 `layout()` 在还有可见瓦片要同步绘制时会提前返回、不安排预渲染（快速滚动时几乎每帧如此）。记住最后一次非零的滚动方向 `prerenderDirection_`，滚动停下后仍按这个方向把当前扇区补完。任务完成时经主队列回调 `-[STUTiledLayer stu_prerenderTaskDidFinish]`，仍有未完成扇区时请求一次布局，用来续排下一个任务。内容失效（`setNeedsRedraw`、`setNeedsRedrawInRect:`、`moveContents`）、内存回收与瓦片重排时清空记住的方向，预渲染等下一次滚动再恢复，与旧行为一致。`display()` 按启动顺序等待落进可见区域的所有预渲染任务。
 
@@ -105,7 +105,7 @@
 +   round rect outward to whole pixels
     for tile in affected tiles:
 -     tile.invalidate()                              // drop the whole image
-+     if tile.hasLayer && tile.layerHasImage && !tile.task:
++     if tile.hasLayer && tile.layerHasImage && !tile.task && tile.frame overlaps visibleBounds_:
 +       if tile.tryAddDirtyFrame(rect ∩ tile.frame): continue   // old pixels stay on screen
 +     tile.invalidate()                                            // also when half the tile is stale
 
@@ -180,7 +180,7 @@ public:
 
 ### 局部重绘
 
-- `Tile::dirtyFrame_`：`Rect<SInt>`，层像素坐标，空矩形表示没有待重画区域。`canRedrawPartially()` 判断瓦片有图层、图层正显示图像且没有任务；`tryAddDirtyFrame` 把新区域与 `frame_` 求交、与已有区域取并集，结果达到瓦片面积一半时返回 false 且不改动，调用方改为整块失效。
+- `Tile::dirtyFrame_`：`Rect<SInt>`，层像素坐标，空矩形表示没有待重画区域。`invalidateRect` 只对与 `visibleBounds_` 相交的瓦片做局部重绘（`visibleBounds_` 不会像 `visibleTileRect_` 那样被同一帧里更早的失效重置）；可视区外仍保留图层的瓦片照旧整块失效、清空图层内容。`canRedrawPartially()` 判断瓦片有图层、图层正显示图像且没有任务；`tryAddDirtyFrame` 把新区域与 `frame_` 求交、与已有区域取并集，结果达到瓦片面积一半时返回 false 且不改动，调用方改为整块失效。
 - `Tile::renderDirtyFrame(scale, inverseScale, drawingBlock)`：
   ```cpp
   image_ = PurgeableImage::copyingPixels(image_, [&](CGContext* context) {
@@ -270,7 +270,7 @@ Point<SInt> prerenderDirection_;  // sign of the last nonzero visible-bounds cen
    - 证据：`DEVELOPER_DIR=/Applications/Xcode-26.6.0.app/Contents/Developer queued-build Scripts/run-benchmark.sh /Volumes/DerivedData/Agents.noindex/claude/DerivedData/STUTiledLayer-Benchmark` → 退出码 0。确定性指标与基线一致：自动模式改一格 `redrawn area per edit 295.7 cells`，小模式轻内容 5000 点每秒 `drawn synchronously 13.1 screens (1281 calls)`。计时偏慢约两成（如自动模式轻内容改一格 `median 4.55 ms`、重内容 `median 14.54 ms`），运行开始时 1 分钟负载为 47。这次编出的程序另存为 `TiledLayerBenchmark-Baseline`，后续步骤与它前后紧挨着运行比较
 2. **瓦片内局部重绘（已完成）** —— 改动地图：`PurgeableImage`（`copyingPixels`）、`Tile` 待重画区域、`invalidateRect`、`layout` / `display`、`removeTileLayer` / `moveContents` / `resizeTiles`、`STUTiledLayer.h`、`README.md`、测试支持与 `PartialRedrawTests`
    - 依赖：步骤 1
-   - 行为：`redrawingOneCellDrawsOnlyThatCell`；`partialRedrawMatchesFullRedraw`（整像素、半像素、跨瓦片、透明内容）；`invalidatingMostOfATileRedrawsTheWholeTile`；`invalidatingBeforeMovingDoesNotReuseStalePixels`；`tileLosingItsLayerDiscardsPendingRedraw`；`offscreenCachedTileIsDiscarded`；`resizingTilesAfterAnInvalidationDoesNotReuseStalePixels`；`memoryPressureDiscardsPendingRedrawOfHiddenTiles`（后两条由第 1 轮自审补上）
+   - 行为：`redrawingOneCellDrawsOnlyThatCell`；`partialRedrawMatchesFullRedraw`（整像素、半像素、跨瓦片、透明内容）；`invalidatingMostOfATileRedrawsTheWholeTile`；`invalidatingBeforeMovingDoesNotReuseStalePixels`；`tileLosingItsLayerDiscardsPendingRedraw`；`offscreenCachedTileIsDiscarded`；`resizingTilesAfterAnInvalidationDoesNotReuseStalePixels`；`memoryPressureDiscardsPendingRedrawOfHiddenTiles`（这两条由第 1 轮自审补上）；`redrawingTwoCellsBeforeDisplayDrawsOnlyThoseCells`；`invalidatedTileOutsideTheVisibleAreaIsCleared`（这两条由第 2 轮自审补上）
    - 验收：`queued-build swift-xcode-build test …` 全部通过；基准中自动模式「改一格」轻、重内容中位数都 ≤ 2 ms，平均每次重画 ≤ 4 格
    - 证据：先写的 `redrawingOneCellDrawsOnlyThatCell` 与 `partialRedrawMatchesFullRedraw` 在改动前失败（`drawnArea → 65536.0`，即整块 256×256 瓦片）；改动后 `DEVELOPER_DIR=…Xcode-26.6.0… queued-build swift-xcode-build test --scheme STUTiledLayerTests …` → 退出码 0，`tests: 22 passed, 0 failed`。基准（`Scripts/run-benchmark.sh … modes=automatic` 与基线程序前后运行，1 分钟负载约 7）：重画面积从 `295.7 cells` 降到 `1.0 cells`；轻内容中位数 4.41 → 1.61 ms，重内容 14.81 → 2.55 ms。重内容那次排在同一进程的首帧与滚动之后；单独运行 `workloads=heavy` / `light` 各两次为 1.21、1.54 ms 与 1.37、1.36 ms，均 ≤ 2 ms
 3. **分条并行绘制（暂停：实测变慢，待用户决定）** —— 改动地图：`PurgeableImage`（分配构造与 `drawRows`）、`Tile::renderRows`、`display`、`BandedRenderingTests`
@@ -307,3 +307,4 @@ C1. **检查点：已实现的优化合起来没有回归（已完成）** —�
 | 2026-12-07 | 预渲染并发数维持 2 到 4 | 后台文字绘制与主线程的同步绘制会争用 CoreText，但滚动基准中所有模式、所有速度都没有超过 8.3 ms 的帧，同步绘制大幅减少；单独测量时首帧也没有稳定差异，所以保留提案的上限 |
 | 2026-12-07 | 基准的首帧测量互相隔离 | 连续创建图层时，上一个图层留下的后台预渲染会拖慢下一个图层的首帧（自动模式重内容 22.8 → 49.0 ms），这测的是两次显示的重叠而不是首帧本身；改为每次首帧前先等 0.5 秒 |
 | 2026-12-07 | 第 1 轮自审 | 8 条发现。修复两条本分支引入的问题并各补复现测试：内容失效后立即重启预渲染，下一次失效要等这些任务（`invalidationDoesNotRestartPrerendering`，修前失败：失效后多启动 4 个任务）；内存回收后续排立刻重新占用内存（`memoryPressureStopsPrerendering`，修前失败：回收后又启动 32 个）。横向排查同类时又发现瓦片重排后同样会重启预渲染，拖动改窗口宽度时每帧都要等待（`resizingTilesDoesNotRestartPrerendering`，修前失败：重排后又启动 32 个）。三处都改为清空记住的滚动方向。补上 `resizeTiles` 与内存回收两条局部重绘路径的守护测试；修正提案的行为名、成员名、首次显示预渲染的范围描述，同步 `CLAUDE.md` 与网页版 |
+| 2026-12-07 | 第 2 轮自审 | 4 条新发现，第 1 轮的 8 条复核为已修好或拒绝成立。修复一条：可视区外仍保留图层的瓦片被局部失效后会继续显示旧像素，截图或动画滚动时可能露出；改为只对与可见区域相交的瓦片做局部重绘，回归测试 `invalidatedTileOutsideTheVisibleAreaIsCleared`（修前失败）。判断可见用 `visibleBounds_`，并以 `redrawingTwoCellsBeforeDisplayDrawsOnlyThoseCells` 守住同一帧连改两格仍是局部重绘。同步 `CLAUDE.md` 的测试说明与行数，证据里的测试总数在收尾时更新。位图分配失败时续排会反复重试同一块瓦片：无法在测试里构造，判为不修，记入 `docs/review-decisions.md` |

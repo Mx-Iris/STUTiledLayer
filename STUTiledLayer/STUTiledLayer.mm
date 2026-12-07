@@ -513,9 +513,15 @@ public:
 
     forEachTileIn(affectedTileRect, [&](Point<SInt> location __unused, Tile*& tile) {
       if (!tile) return;
-      // A displayed tile keeps its image and redraws only the stale part when it is displayed
-      // next. Other tiles are discarded, so that no partly stale image outlives its layer.
-      if (tile->canRedrawPartially() && tile->tryAddDirtyFrame(clampedPixelRect)) return;
+      // A visible tile keeps its image and redraws only the stale part in the next display. Other
+      // tiles are discarded, so that no layer outside the visible area keeps showing stale pixels
+      // (snapshots and animated scrolling can show those layers). visibleBounds_, unlike
+      // visibleTileRect_, is not reset by an invalidation earlier in the same frame.
+      if (tile->canRedrawPartially() && tile->frame().overlaps(visibleBounds_)
+          && tile->tryAddDirtyFrame(clampedPixelRect))
+      {
+        return;
+      }
       clearPrerenderTilePointer(*tile);
       tile->invalidate();
     });

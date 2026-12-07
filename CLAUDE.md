@@ -39,7 +39,10 @@ public layer and drawing-block interfaces, without launching the example app.
 Tests compare rendered pixels with a full redraw and verify the drawing area
 needed after moving cached content. They also host tiled layers in AppKit view
 and layer hierarchies (flipped and unflipped views, `NSScrollView`, clipping
-containers) to check which tiles become visible and in which order. Use an
+containers) to check which tiles become visible and in which order, check that
+partial redraws match a complete redraw and draw only the invalidated area, and
+check prerender scheduling. The scheduling tests tell prerendering apart by the
+`QOS_CLASS_USER_INITIATED` queue it runs on and wait for it with short timeouts. Use an
 isolated DerivedData directory. Xcode 27.2 rejects the 10.15 macOS deployment
 target when testing; run the tests with Xcode 26 (`DEVELOPER_DIR`) until the
 deployment target is raised.
@@ -61,7 +64,7 @@ area and call counts are deterministic.
 
 ## Architecture
 
-### Core implementation: `STUTiledLayer/STUTiledLayer.mm` (~1350 lines, Objective-C++)
+### Core implementation: `STUTiledLayer/STUTiledLayer.mm` (~1850 lines, Objective-C++)
 
 The public `STUTiledLayer` class is a thin Objective-C shell. All logic lives in the C++ `TiledLayer` class (PIMPL pattern) inside `stu_label` namespace:
 
@@ -95,7 +98,7 @@ The public `STUTiledLayer` class is a thin Objective-C shell. All logic lives in
 
 Refresh methods:
 - `setNeedsRedraw` — invalidate all cached images
-- `setNeedsRedrawInRect:` (`setNeedsRedrawIn(_:)` in Swift) — redraw a rect; displayed tiles keep
+- `setNeedsRedrawInRect:` (`setNeedsRedrawIn(_:)` in Swift) — redraw a rect; visible tiles keep
   their cached pixels outside it (rounded out to whole pixels) and only the rect is drawn again
 - `moveContentsInRect:byOffset:` (`moveContents(in:by:)` in Swift) — reuse cached
   images for a rectangle translation and redraw uncovered or unavailable tiles

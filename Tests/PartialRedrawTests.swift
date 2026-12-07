@@ -29,6 +29,28 @@ struct PartialRedrawTests {
         #expect(try pixels == renderedPixels(of: referenceLayer))
     }
 
+    @Test("Redrawing two cells before the next display draws only those cells")
+    func redrawingTwoCellsBeforeDisplayDrawsOnlyThoseCells() throws {
+        let firstRectangle = CGRect(x: 96, y: 48, width: 24, height: 16)
+        let secondRectangle = CGRect(x: 300, y: 120, width: 24, height: 16)
+        let originalImage = try patternedImage(size: Self.layerSize)
+        let recorder = DrawingRecorder(image: originalImage)
+        let layer = makeLayer(size: Self.layerSize, recorder: recorder, tileSize: Self.tileSize)
+        _ = try renderedPixels(of: layer)
+
+        let updatedImage = try image(image(originalImage, size: Self.layerSize, filling: firstRectangle),
+                                     size: Self.layerSize, filling: secondRectangle)
+        recorder.replaceImage(updatedImage)
+        layer.setNeedsRedrawIn(firstRectangle)
+        layer.setNeedsRedrawIn(secondRectangle)
+        let pixels = try renderedPixels(of: layer)
+
+        #expect(recorder.drawnArea == 2 * firstRectangle.width * firstRectangle.height)
+        let referenceLayer = makeLayer(size: Self.layerSize, recorder: DrawingRecorder(image: updatedImage),
+                                       tileSize: Self.tileSize)
+        #expect(try pixels == renderedPixels(of: referenceLayer))
+    }
+
     @Test("A partial redraw matches a complete redraw", arguments: [
         PartialRedrawScenario(name: "whole pixels inside one tile", rectangle: CGRect(x: 96, y: 48, width: 24, height: 16)),
         PartialRedrawScenario(name: "fractional edges", rectangle: CGRect(x: 10.5, y: 20.25, width: 30.3, height: 7.7)),
@@ -156,6 +178,24 @@ struct PartialRedrawTests {
 
         let reference = try ScrolledTiledLayer(image: updatedImage)
         #expect(try scroller.renderedPixels(atOffset: 0) == reference.renderedPixels(atOffset: 0))
+    }
+
+    @Test("An invalidated tile outside the visible area does not keep showing stale pixels")
+    func invalidatedTileOutsideTheVisibleAreaIsCleared() throws {
+        let changedRectangle = CGRect(x: 16, y: 10, width: 24, height: 16)
+        let scroller = try ScrolledTiledLayer()
+        _ = try scroller.renderedPixels(atOffset: 0)
+        // The first tiles are no longer visible but keep their layers and images.
+        _ = try scroller.renderedPixels(atOffset: 128)
+
+        scroller.recorder.replaceImage(try image(scroller.image, size: ScrolledTiledLayer.layerSize,
+                                                 filling: changedRectangle))
+        scroller.tiledLayer.setNeedsRedrawIn(changedRectangle)
+
+        // Snapshots and animated scrolling can show layers outside the visible area.
+        let changedPoint = CGPoint(x: changedRectangle.midX, y: changedRectangle.midY)
+        let tileLayers = (scroller.tiledLayer.sublayers ?? []).filter { $0.frame.contains(changedPoint) }
+        #expect(tileLayers.allSatisfy { $0.contents == nil })
     }
 
     @Test("A cached tile without a layer is drawn again completely after an invalidation")

@@ -7,4 +7,5 @@
 - [Example app plan](superpowers/plans/2026-03-26-example-app.md) — Original implementation plan.
 - [AppKit compatibility design](superpowers/specs/2026-03-25-appkit-compatibility-design.md) — Native macOS support.
 - [AppKit compatibility plan](superpowers/plans/2026-03-25-appkit-compatibility.md) — Original implementation plan.
+- [Review decisions](review-decisions.md) — Review findings judged false positives or not worth fixing, with the reasons.
 - [AppKit visible bounds tracking](internal/appkit-visible-bounds-tracking.md) — How the visible region is tracked under AppKit, and where the implementation differs from the AppKit design.

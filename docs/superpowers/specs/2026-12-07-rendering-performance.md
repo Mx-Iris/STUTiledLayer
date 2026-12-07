@@ -51,6 +51,7 @@
 
     同一基准在所有图层销毁后内存回到约 10 MB，库没有泄漏。前两轮曾看到内存持续上涨，原因是没有 run loop 时隐式事务从不提交；基准已改为每帧调用 `CATransaction.flush()`。
   - **小实验：复制旧位图再只画失效矩形，是否明显快于整块重画** —— 做法：仓库外的 `SubtileRedrawSpike.swift` 模拟一块自动模式瓦片（3200×810 像素，约 10 MB），比较整块重画与「新分配缓冲区 + `memcpy` 旧位图 + 只画一格」，另测复用已缺页的缓冲区；结论：复制方案与内容复杂度无关，约 1.1 ms，其中约 1 ms 是新缓冲区首次触碰内存页的开销，复用缓冲区可降到约 0.27 ms；所以采用复制方案，不需要叠加小图层；证据：`./SubtileRedrawSpike` → `[light] full tile redraw 3.74 ms; copy + dirty redraw into a new buffer 1.11 ms, into a recycled buffer 0.26 ms`，`[heavy] full tile redraw 14.51 ms; ... new buffer 1.09 ms, recycled 0.27 ms`；实验不涉及仓库代码，未建分支，产物在 `/Volumes/DerivedData/Agents.noindex/claude/Probes/STUTiledLayer/SubtileRedrawSpike/`。
+  - **小实验：把一屏内容切成横带多线程绘制，能否更快** —— 做法：仓库外的 `ParallelDrawingSpike.swift` 把 1600×1000 点、2 倍像素的一屏切成 1、3、10、20 条，各条画进独立的位图上下文，比较「每格 20 行文字」与「每格 20 个半透明椭圆」两种内容；结论：文字绘制不随线程数扩展（CoreText 的字形绘制在多线程下基本串行），图形内容能扩展，所以对以文字为主的表格内容，分条并行没有收益；证据：`./ParallelDrawingSpike` → `[text] 1 bands 37.57 ms, 3 bands 36.83 ms, 10 bands 36.92 ms, 20 bands 43.50 ms`，`[shapes] 1 bands 412.62 ms, 3 bands 256.27 ms, 10 bands 175.65 ms, 20 bands 249.76 ms`（运行时 1 分钟负载约 60，绝对值偏大，两种内容的对比仍然成立）；实验不涉及仓库代码，产物在 `/Volumes/DerivedData/Agents.noindex/claude/Probes/STUTiledLayer/ParallelDrawingSpike/`。
   - **Core Animation 的图像约束**：`CALayer.contents` 持有的 `CGImage` 是不可变的，直接改写它引用的内存属于未定义行为（Core Animation 可能已经复制或正在读取）。因此局部重绘必须写进新缓冲区，再替换图层内容。
   - **绘制回调的现有契约**：瓦片本来就在多个线程上并行绘制（`display()` 的 `dispatch_apply` 与后台预渲染），所以回调本就必须线程安全；传入的 `rect` 只是「要画的区域」，回调画到区域外的内容会被位图边界裁掉。分条和局部重绘只会让 `rect` 变小、调用次数变多，不引入新的线程要求。
 
@@ -268,11 +269,11 @@ Point<SInt> prerenderDirection_;  // sign of the last nonzero visible-bounds cen
    - 行为：`redrawingOneCellDrawsOnlyThatCell`；`partialRedrawMatchesFullRedraw`（整像素、半像素、跨瓦片、透明内容）；`invalidatingMostOfATileRedrawsTheWholeTile`；`invalidatingBeforeMovingDoesNotReuseStalePixels`；`tileLosingItsLayerDiscardsPendingRedraw`；`offscreenCachedTilesAreStillDiscarded`
    - 验收：`queued-build swift-xcode-build test …` 全部通过；基准中自动模式「改一格」轻、重内容中位数都 ≤ 2 ms，平均每次重画 ≤ 4 格
    - 证据：先写的 `redrawingOneCellDrawsOnlyThatCell` 与 `partialRedrawMatchesFullRedraw` 在改动前失败（`drawnArea → 65536.0`，即整块 256×256 瓦片）；改动后 `DEVELOPER_DIR=…Xcode-26.6.0… queued-build swift-xcode-build test --scheme STUTiledLayerTests …` → 退出码 0，`tests: 22 passed, 0 failed`。基准（`Scripts/run-benchmark.sh … modes=automatic` 与基线程序前后运行，1 分钟负载约 7）：重画面积从 `295.7 cells` 降到 `1.0 cells`；轻内容中位数 4.41 → 1.61 ms，重内容 14.81 → 2.55 ms。重内容那次排在同一进程的首帧与滚动之后；单独运行 `workloads=heavy` / `light` 各两次为 1.21、1.54 ms 与 1.37、1.36 ms，均 ≤ 2 ms
-3. **分条并行绘制** —— 改动地图：`PurgeableImage`（分配构造与 `drawRows`）、`Tile::renderRows`、`display`、`BandedRenderingTests`
+3. **分条并行绘制（暂停：实测变慢，待用户决定）** —— 改动地图：`PurgeableImage`（分配构造与 `drawRows`）、`Tile::renderRows`、`display`、`BandedRenderingTests`
    - 依赖：步骤 2（两者都改 `display()` 的工作项）
    - 行为：`bandedDisplayMatchesSingleBandDisplay`；`largeVisibleTilesAreSplitIntoRowBands`；`manyVisibleTilesAreNotSplit`
    - 验收：测试全部通过；基准中自动模式重内容首帧中位数 ≤ 12 ms（基线 21.2 ms），轻内容 ≤ 4 ms（基线 5.1 ms）
-   - 证据：（实现时填）
+   - 证据：未通过。实现后 25 个测试全部通过（分条结果与一次画完逐字节一致，含 2 倍像素与半透明内容），但基准与基线程序前后运行（1 分钟负载 6 到 9）时首帧变慢：自动模式重内容 47.64 ms 对基线 30.29 ms，轻内容 6.35 ms 对 5.72 ms；大瓦片模式重内容 37.41 ms 对 30.43 ms。原因见「前期调研」中的多线程绘制小实验：文字绘制不随线程数扩展，分条只增加了跨带重复绘制。实现留在本地分支 `spike/rendering-performance-banded-drawing`，功能分支已退回第 2 步完成时的状态
 4. **预渲染调度** —— 改动地图：预渲染成员与函数、`startPrerenderTask` 完成回调、`-stu_prerenderTaskDidFinish`、`CLAUDE.md`、`PrerenderSchedulingTests`
    - 依赖：步骤 1
    - 行为：`severalPrerenderTasksRunConcurrentlyWhileScrollingVertically`；`prerenderingContinuesAfterScrollingStopsUntilTheSectorIsComplete`；`prerenderingStopsOnceTheSectorIsComplete`；`displayAwaitsEveryVisiblePrerenderTask`
@@ -295,3 +296,5 @@ C1. **检查点：三项优化合起来没有回归** —— 依赖：步骤 2�
 | 2026-12-07 | 实现方式 | 在当前会话实现，照提案逐步跑验收并写证据；功能分支与 main 都只留在本地、不推送，因为 main 上已有两个用户决定暂不推送的提交 |
 | 2026-12-07 | 基准比较方式 | 计时受机器负载影响明显（同一基准在负载 47 时慢约两成），后续验收让改动前编出的基线程序与新程序前后紧挨着运行再比较；重画面积与调用次数不受负载影响 |
 | 2026-12-07 | 局部重绘的实现细节 | 方法名取 `canRedrawPartially` / `tryAddDirtyFrame`，替换图层内容直接在 `display()` 里做，没有单独的 `replaceLayerImage`；提案正文已同步。后续可用缓冲区复用或 `vm_copy` 写时复制进一步省掉约 1 ms 的分配与复制，留作后续 |
+| 2026-12-07 | 分条并行绘制暂停 | 实现后首帧反而变慢（重内容 47.6 ms 对基线 30.3 ms）；小实验表明文字绘制不随线程数扩展。实现存入本地分支 `spike/rendering-performance-banded-drawing`，功能分支退回第 2 步；是否放弃这一步待用户决定 |
+| 2026-12-07 | 预渲染并发数 | 同一原因下，更多并发的后台文字绘制不会提高吞吐，还可能与主线程的同步绘制争用；第 4 步的收益主要来自完成后续排，并发上限按基准实测再定 |

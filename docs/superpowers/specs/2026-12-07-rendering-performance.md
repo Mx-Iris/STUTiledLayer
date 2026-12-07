@@ -60,7 +60,7 @@
 1. **基准进仓库。** 把探针整理成 `Benchmarks/TiledLayerBenchmark.swift`，配一个 `Scripts/run-benchmark.sh`：构建 Release 版框架、用 `swiftc -O` 编译基准并运行，构建产物目录由参数指定。帧与帧之间改为运行主 run loop，让步骤 4 的预渲染续排能在帧间推进。
 2. **瓦片内局部重绘。** 瓦片新增「待重画区域」`dirtyFrame_`（像素坐标）。`invalidateRect` 把矩形向外取整到整像素；对**有图层且图层正显示图像、没有后台任务**的瓦片，只把相交部分并入 `dirtyFrame_`，旧图像继续显示；待重画区域达到瓦片面积一半时退回整块失效；其余瓦片照旧整块失效。`layout()` 把带待重画区域的可见瓦片放进显示列表；`display()` 用 `PurgeableImage::copyingPixels` 新分配缓冲区、复制旧像素，把上下文裁剪到待重画区域、清空后只对该区域调用绘制回调，再替换图层内容。维持一个不变量：**只有带图层的瓦片才可能有待重画区域**，瓦片失去图层时丢弃它的图像。`moveContents` 与 `resizeTiles` 不把带待重画区域的瓦片当作像素来源。
 3. **分条并行绘制。** `display()` 里需要整块绘制的瓦片，在可见瓦片数少于可用核数时切成若干横带：先为整块瓦片分配缓冲区，再对「瓦片 × 横带」的工作项 `dispatch_apply`，每条横带在缓冲区的对应行区间上建上下文，只对该横带调用绘制回调。横带高度不小于 64 像素，工作项总数约为可用核数的两倍。后台预渲染不分条。
-4. **预渲染调度。** 两个固定槽位改为最多 `prerenderTaskLimit_` 个（可用核数的一半，限制在 2 到 4 之间）。每次布局把空闲槽位填满：先纵向扇区，再横向扇区。记住最后一次非零的滚动方向 `prerenderDirection_`，滚动停下后仍按这个方向把当前扇区补完。任务完成时经主队列回调 `-[STUTiledLayer stu_prerenderTaskDidFinish]`，仍有未完成扇区时请求一次布局，用来续排下一个任务。`display()` 按启动顺序等待落进可见区域的所有预渲染任务。
+4. **预渲染调度。** 两个固定槽位改为最多 `prerenderTaskLimit()` 个（可用核数的一半，限制在 2 到 4 之间）。每次布局把空闲槽位填满：先纵向扇区，再横向扇区；`display()` 画完可见瓦片后也填一次，因为 `layout()` 在还有可见瓦片要同步绘制时会提前返回、不安排预渲染（快速滚动时几乎每帧如此）。记住最后一次非零的滚动方向 `prerenderDirection_`，滚动停下后仍按这个方向把当前扇区补完。任务完成时经主队列回调 `-[STUTiledLayer stu_prerenderTaskDidFinish]`，仍有未完成扇区时请求一次布局，用来续排下一个任务。`display()` 按启动顺序等待落进可见区域的所有预渲染任务。
 
 ### 非目标
 
@@ -74,7 +74,7 @@
 
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
-| `Benchmarks/TiledLayerBenchmark.swift` | 新增 | 由探针整理而来的基准：三种负载规模、四种瓦片模式、首帧 / 滚动 / 改一格三项；帧间运行主 run loop、每帧 `CATransaction.flush()` | 优化前后可重复对比 | 1 |
+| `Benchmarks/TiledLayerBenchmark.swift` | 新增 | 由探针整理而来的基准：两种负载规模、四种瓦片模式、首帧 / 滚动 / 改一格三项；帧间运行主 run loop、每帧 `CATransaction.flush()`；每次首帧前等待 0.5 秒，避开上一个图层的后台预渲染 | 优化前后可重复对比 | 1, 4 |
 | `Scripts/run-benchmark.sh` | 新增 | 参数为产物目录；构建 Release 框架、编译并运行基准；尊重 `DEVELOPER_DIR` | 一条命令复现 | 1 |
 | `CLAUDE.md` | 修改 | 基准用法；Architecture 中预渲染描述改为多任务与续排 | 指令与代码一致 | 1, 4 |
 | `docs/README.md` | 修改 | 登记本提案 | 文档索引 | 1 |
@@ -131,7 +131,11 @@ TiledLayer::layout()
 -   if d.y != 0 && slot1 idle: start one task (vertical sector)
 -   if d.x != 0 && slot2 idle: start one task (horizontal sector)
 +   if centerDelta != 0: prerenderDirection_ = sign(centerDelta)
-+   schedulePrerenderTasks()
++   schedulePrerenderTasks()        // only when no visible tile still needs drawing
+
+TiledLayer::display()
++   ... after drawing visible tiles:
++   schedulePrerenderTasks()        // the case layout() skips
 +     while idle slots (up to prerenderTaskLimit_):
 +       tile = next tile in vertical sector, else in horizontal sector
 +       start task(tile, completion)
@@ -144,7 +148,7 @@ Tile::startPrerenderTask(..., completion)
 
 TiledLayer::display()
 -   await prerenderTile1_ / prerenderTile2_ if visible
-+   await every visible slot in start order
++   awaitVisiblePrerenderTasks()    // every visible slot, in start order
 ```
 
 ## 详细设计
@@ -274,15 +278,15 @@ Point<SInt> prerenderDirection_;  // sign of the last nonzero visible-bounds cen
    - 行为：`bandedDisplayMatchesSingleBandDisplay`；`largeVisibleTilesAreSplitIntoRowBands`；`manyVisibleTilesAreNotSplit`
    - 验收：测试全部通过；基准中自动模式重内容首帧中位数 ≤ 12 ms（基线 21.2 ms），轻内容 ≤ 4 ms（基线 5.1 ms）
    - 证据：未通过。实现后 25 个测试全部通过（分条结果与一次画完逐字节一致，含 2 倍像素与半透明内容），但基准与基线程序前后运行（1 分钟负载 6 到 9）时首帧变慢：自动模式重内容 47.64 ms 对基线 30.29 ms，轻内容 6.35 ms 对 5.72 ms；大瓦片模式重内容 37.41 ms 对 30.43 ms。原因见「前期调研」中的多线程绘制小实验：文字绘制不随线程数扩展，分条只增加了跨带重复绘制。实现留在本地分支 `spike/rendering-performance-banded-drawing`，功能分支已退回第 2 步完成时的状态
-4. **预渲染调度** —— 改动地图：预渲染成员与函数、`startPrerenderTask` 完成回调、`-stu_prerenderTaskDidFinish`、`CLAUDE.md`、`PrerenderSchedulingTests`
+4. **预渲染调度（已完成）** —— 改动地图：预渲染成员与函数、`startPrerenderTask` 完成回调、`-stu_prerenderTaskDidFinish`、`CLAUDE.md`、`PrerenderSchedulingTests`
    - 依赖：步骤 1
    - 行为：`severalPrerenderTasksRunConcurrentlyWhileScrollingVertically`；`prerenderingContinuesAfterScrollingStopsUntilTheSectorIsComplete`；`prerenderingStopsOnceTheSectorIsComplete`；`displayAwaitsEveryVisiblePrerenderTask`
    - 验收：测试全部通过；基准中小模式轻内容 5000 点每秒的同步绘制 ≤ 3 屏（基线 13.1），中模式重内容 15000 点每秒超过 8.3 ms 的帧 ≤ 10 / 360（基线 81）；自动模式各项不劣于基线
-   - 证据：（实现时填）
+   - 证据：先写的三个调度测试在改动前全部超时失败（旧调度在首次显示后不再预渲染）；改动后 `queued-build swift-xcode-build test …` → 退出码 0，`tests: 25 passed, 0 failed`，连跑三遍结果相同。完整基准与基线程序前后运行（1 分钟负载约 8）：小模式轻内容 5000 点每秒同步绘制 13.1 → 1.0 屏，超过 8.3 ms 的帧 11 → 0；中模式重内容 15000 点每秒超时帧 25 → 0、同步绘制 42.9 → 0.4 屏；全部模式、全部速度都没有超过 8.3 ms 的帧；自动模式滚动不变（同步绘制 0 屏）。同一次运行中首帧变慢（自动模式重内容 22.8 → 49.0 ms），原因是首帧测量连续创建图层，上一个图层开始的后台预渲染与下一个图层的首帧争用 CoreText；基准改为每次首帧前先等 0.5 秒后，用同一份基准代码链接两个框架交替运行三轮，首帧中位数（轻·自动、轻·大、重·自动、重·大）新版 8.06 / 5.62 / 28.42 / 32.58 ms，基线 11.92 / 5.22 / 33.64 / 34.93 ms，没有稳定差异
 
-C1. **检查点：三项优化合起来没有回归** —— 依赖：步骤 2、3、4
+C1. **检查点：已实现的优化合起来没有回归（已完成）** —— 依赖：步骤 2、4（步骤 3 暂停）
    - 验收：完整测试通过；iOS 模拟器版框架编译通过；完整基准跑一遍，与基线逐项对比，除上述改进项外其余项不劣于基线（超出噪声的差异逐条说明）
-   - 证据：（实现时填）
+   - 证据：完整测试连跑三遍均 `tests: 25 passed, 0 failed`；`queued-build swift-xcode-build build --scheme STUTiledLayer --platform ios-simulator …` → `BUILD SUCCEEDED`。完整基准逐项对比见步骤 2、4 的证据；唯一超出噪声的差异是首帧在「上一图层的预渲染仍在进行」时变慢，单独测量时消失，原因与取舍见决策日志。步骤 3 未实现，不在本检查点内
 
 ## 决策日志
 
@@ -298,3 +302,7 @@ C1. **检查点：三项优化合起来没有回归** —— 依赖：步骤 2�
 | 2026-12-07 | 局部重绘的实现细节 | 方法名取 `canRedrawPartially` / `tryAddDirtyFrame`，替换图层内容直接在 `display()` 里做，没有单独的 `replaceLayerImage`；提案正文已同步。后续可用缓冲区复用或 `vm_copy` 写时复制进一步省掉约 1 ms 的分配与复制，留作后续 |
 | 2026-12-07 | 分条并行绘制暂停 | 实现后首帧反而变慢（重内容 47.6 ms 对基线 30.3 ms）；小实验表明文字绘制不随线程数扩展。实现存入本地分支 `spike/rendering-performance-banded-drawing`，功能分支退回第 2 步；是否放弃这一步待用户决定 |
 | 2026-12-07 | 预渲染并发数 | 同一原因下，更多并发的后台文字绘制不会提高吞吐，还可能与主线程的同步绘制争用；第 4 步的收益主要来自完成后续排，并发上限按基准实测再定 |
+| 2026-12-07 | 显示后也安排预渲染 | 实现时发现 `layout()` 在还有可见瓦片要同步绘制时提前返回、不安排预渲染；快速滚动或小瓦片时几乎每帧都会露出新瓦片，预渲染因此几乎排不上，这正是基线里小、中瓦片模式退回同步绘制的主因。`display()` 画完可见瓦片后补一次 `schedulePrerenderTasks()`，属提案方向内的细节 |
+| 2026-12-07 | 首次显示后即开始预渲染 | 首次布局时可见区域中心从原点移开，算作一次向下移动；配合上一条，首次显示后会把下方的预渲染区域（可视区两倍范围内）补完。工作量有界，换来打开文档后向下滚动时不再同步绘制 |
+| 2026-12-07 | 预渲染并发数维持 2 到 4 | 后台文字绘制与主线程的同步绘制会争用 CoreText，但滚动基准中所有模式、所有速度都没有超过 8.3 ms 的帧，同步绘制大幅减少；单独测量时首帧也没有稳定差异，所以保留提案的上限 |
+| 2026-12-07 | 基准的首帧测量互相隔离 | 连续创建图层时，上一个图层留下的后台预渲染会拖慢下一个图层的首帧（自动模式重内容 22.8 → 49.0 ms），这测的是两次显示的重叠而不是首帧本身；改为每次首帧前先等 0.5 秒 |

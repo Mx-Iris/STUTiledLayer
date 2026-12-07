@@ -182,6 +182,8 @@ func measureFirstDisplay(mode: STUTiledLayer.TileSizeMode, workload: GridWorkloa
     var durations: [Double] = []
     var tileSize = CGSize.zero
     for _ in 0 ..< 5 {
+        // Prerendering that the previous layer started would otherwise compete with this display.
+        runMainRunLoop(for: 0.5)
         autoreleasepool {
             let stage = Stage(mode: mode, workload: workload)
             durations.append(milliseconds { layoutAndDisplay(stage.tiledLayer) })

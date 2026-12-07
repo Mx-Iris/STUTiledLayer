@@ -27,6 +27,11 @@
 @implementation STUTileLayer
 @end
 
+@interface STUTiledLayer ()
+/// Called on the main queue after a prerender task has finished.
+- (void)stu_prerenderTaskDidFinish;
+@end
+
 namespace stu_label {
 
 /// An owning STUTileLayer pointer.
@@ -302,38 +307,7 @@ public:
       setNeedsDisplay();
       return;
     }
-    if (applicationDidEnterBackground) return;
-
-    // We let the scrolling drive the prerendering and prerender with up to 2 threads.
-    const Point<SInt> d = lastVisibleBoundsCenterDelta_;
-    if (d.y != 0 && (!prerenderTile1_ || !isTileUsedByTask(*prerenderTile1_))) {
-      const auto sectorIndex = d.y > 0 ? topSectorIndex : bottomSectorIndex;
-      if (!sectorPrerendered_[sectorIndex]) {
-        prerenderTile1_ = findTileToPrerender(visibleTileRect_.x, prerenderTileRect_.x, d.x,
-                                              visibleTileRect_.y, prerenderTileRect_.y, d.y, false);
-        if (prerenderTile1_) {
-          prerenderTile1StartTimestamp_ = CACurrentMediaTime();
-          prerenderTile1_->startPrerenderTask(displayScale_, inverseDisplayScale_, imageFormat_,
-                                              drawingBlock_);
-        } else {
-          sectorPrerendered_[sectorIndex] = true;
-        }
-      }
-    }
-    if (d.x != 0 && (!prerenderTile2_ || !isTileUsedByTask(*prerenderTile2_))) {
-      const auto sectorIndex = d.x > 0 ? rightSectorIndex : leftSectorIndex;
-      if (!sectorPrerendered_[sectorIndex]) {
-        prerenderTile2_ = findTileToPrerender(visibleTileRect_.y, prerenderTileRect_.y, d.y,
-                                              visibleTileRect_.x, prerenderTileRect_.x, d.x, true);
-        if (prerenderTile2_) {
-          prerenderTile2StartTimestamp_ = CACurrentMediaTime();
-          prerenderTile2_->startPrerenderTask(displayScale_, inverseDisplayScale_, imageFormat_,
-                                              drawingBlock_);
-        } else {
-          sectorPrerendered_[sectorIndex] = true;
-        }
-      }
-    }
+    schedulePrerenderTasks();
   }
 
   void display() {
@@ -368,28 +342,129 @@ public:
       displayTiles.removeAll();
     }
 
-    Tile* prerenderTile1 = nullptr;
-    Tile* prerenderTile2 = nullptr;
-    if (prerenderTile1_ && visibleTileRect_.contains(prerenderTile1_->location())) {
-      prerenderTile1 = std::exchange(prerenderTile1_, nullptr);
-    }
-    if (prerenderTile2_ && visibleTileRect_.contains(prerenderTile2_->location())) {
-      prerenderTile2 = std::exchange(prerenderTile2_, nullptr);
-    }
-    if (prerenderTile1 && prerenderTile2
-        && prerenderTile1StartTimestamp_ > prerenderTile2StartTimestamp_)
-    {
-      std::swap(prerenderTile1, prerenderTile2);
-    }
-    if (prerenderTile1) {
-      prerenderTile1->awaitTaskAndSetLayerImage();
-    }
-    if (prerenderTile2) {
-      prerenderTile2->awaitTaskAndSetLayerImage();
-    }
+    awaitVisiblePrerenderTasks();
 
     isDisplaying_ = false;
+    // layout() does not start prerendering while visible tiles still need drawing, which is the
+    // case in every frame that reveals new tiles; start it now that they are drawn.
+    schedulePrerenderTasks();
   }
+
+  // MARK: - Prerendering
+
+  struct PrerenderSlot {
+    Tile* tile;
+    CFTimeInterval startTimestamp;
+  };
+
+  static constexpr Int maximumPrerenderTaskCount = 4;
+
+  static Int activeProcessorCount() {
+    STU_STATIC_CONST_ONCE(Int, count, (max(Int{1}, static_cast<Int>(
+                                                     NSProcessInfo.processInfo.activeProcessorCount))));
+    return count;
+  }
+
+  /// Half the processors, between 2 and maximumPrerenderTaskCount. Prerendering runs while the
+  /// main thread may draw visible tiles, and text drawing does not scale with more threads.
+  static Int prerenderTaskLimit() {
+    return min(max(activeProcessorCount()/2, Int{2}), maximumPrerenderTaskCount);
+  }
+
+  /// Fills the idle prerender slots with tiles from the sector ahead of the last scroll direction:
+  /// the vertical sector first, then the horizontal one.
+  void schedulePrerenderTasks() {
+    if (applicationDidEnterBackground || !drawingBlock_ || tiles_.isEmpty()
+        || visibleTileRect_.isEmpty() || !tileRect_.contains(prerenderTileRect_)
+        || !prerenderTileRect_.contains(visibleTileRect_))
+    {
+      return;
+    }
+    const Point<SInt> direction = prerenderDirection_;
+    if (direction.x == 0 && direction.y == 0) return;
+    dispatch_block_t completion = nil;
+    const Int limit = prerenderTaskLimit();
+    for (Int slotIndex = 0; slotIndex < limit; ++slotIndex) {
+      PrerenderSlot& slot = prerenderSlots_[slotIndex];
+      if (slot.tile && isTileUsedByTask(*slot.tile)) continue;
+      slot = PrerenderSlot{};
+      Tile* const tile = nextTileToPrerender(direction);
+      if (!tile) return;
+      if (!completion) {
+        __weak STUTiledLayer* const weakLayer = self;
+        completion = ^{
+          dispatch_async(dispatch_get_main_queue(), ^{
+            [weakLayer stu_prerenderTaskDidFinish];
+          });
+        };
+      }
+      slot = PrerenderSlot{tile, CACurrentMediaTime()};
+      tile->startPrerenderTask(displayScale_, inverseDisplayScale_, imageFormat_, drawingBlock_,
+                               completion);
+    }
+  }
+
+  Tile* __nullable nextTileToPrerender(Point<SInt> direction) {
+    if (direction.y != 0) {
+      const auto sectorIndex = direction.y > 0 ? topSectorIndex : bottomSectorIndex;
+      if (!sectorPrerendered_[sectorIndex]) {
+        if (Tile* const tile = findTileToPrerender(visibleTileRect_.x, prerenderTileRect_.x,
+                                                   direction.x, visibleTileRect_.y,
+                                                   prerenderTileRect_.y, direction.y, false))
+        {
+          return tile;
+        }
+        sectorPrerendered_[sectorIndex] = true;
+      }
+    }
+    if (direction.x != 0) {
+      const auto sectorIndex = direction.x > 0 ? rightSectorIndex : leftSectorIndex;
+      if (!sectorPrerendered_[sectorIndex]) {
+        if (Tile* const tile = findTileToPrerender(visibleTileRect_.y, prerenderTileRect_.y,
+                                                   direction.y, visibleTileRect_.x,
+                                                   prerenderTileRect_.x, direction.x, true))
+        {
+          return tile;
+        }
+        sectorPrerendered_[sectorIndex] = true;
+      }
+    }
+    return nullptr;
+  }
+
+  bool hasUnfinishedPrerenderSector() const {
+    const Point<SInt> direction = prerenderDirection_;
+    return (direction.y != 0
+            && !sectorPrerendered_[direction.y > 0 ? topSectorIndex : bottomSectorIndex])
+        || (direction.x != 0
+            && !sectorPrerendered_[direction.x > 0 ? rightSectorIndex : leftSectorIndex]);
+  }
+
+  /// Waits for the prerender tasks of visible tiles, oldest first, and shows their images.
+  void awaitVisiblePrerenderTasks() {
+    PrerenderSlot visibleSlots[maximumPrerenderTaskCount];
+    Int visibleSlotCount = 0;
+    for (PrerenderSlot& slot : prerenderSlots_) {
+      if (!slot.tile || !visibleTileRect_.contains(slot.tile->location())) continue;
+      visibleSlots[visibleSlotCount++] = std::exchange(slot, PrerenderSlot{});
+    }
+    std::sort(visibleSlots, visibleSlots + visibleSlotCount,
+              [](const PrerenderSlot& first, const PrerenderSlot& second) {
+                return first.startTimestamp < second.startTimestamp;
+              });
+    for (Int slotIndex = 0; slotIndex < visibleSlotCount; ++slotIndex) {
+      visibleSlots[slotIndex].tile->awaitTaskAndSetLayerImage();
+    }
+  }
+
+public:
+  /// Continues prerendering after a task has finished, even when the scrolling has stopped, until
+  /// the sector ahead of the last scroll direction is complete.
+  void prerenderTaskDidFinish() {
+    if (applicationDidEnterBackground || !hasUnfinishedPrerenderSector()) return;
+    setNeedsLayout();
+  }
+
 
   /// Draws a tile collected by layout(): only the stale part of a partly stale tile, else the
   /// whole tile. Runs concurrently for different tiles.
@@ -603,9 +678,15 @@ public:
   }
 
 private:
-  void clearPrerenderTilePointer(Tile& tile) {
-    if (prerenderTile1_ == &tile) prerenderTile1_ = nullptr;
-    if (prerenderTile2_ == &tile) prerenderTile2_ = nullptr;
+  /// Frees the prerender slot of the tile. Returns whether the tile occupied one.
+  bool clearPrerenderTilePointer(Tile& tile) {
+    for (PrerenderSlot& slot : prerenderSlots_) {
+      if (slot.tile == &tile) {
+        slot = PrerenderSlot{};
+        return true;
+      }
+    }
+    return false;
   }
 
   void resetRenderStateAfterInvalidation() {
@@ -725,6 +806,9 @@ private:
     visibleBounds_ = bounds;
     lastVisibleBoundsCenterDelta_ = Point{sub_saturated(newCenter.x, oldCenter.x),
                                           sub_saturated(newCenter.y, oldCenter.y)};
+    if (const Point<SInt> delta = lastVisibleBoundsCenterDelta_; delta.x != 0 || delta.y != 0) {
+      prerenderDirection_ = Point<SInt>{(delta.x > 0) - (delta.x < 0), (delta.y > 0) - (delta.y < 0)};
+    }
     return sizeChanged;
   }
 
@@ -983,12 +1067,8 @@ private:
   [[nodiscard]]
   bool abandonTileIfUsedByTaskElseMakeItPurgeableOrDeleteIt(Tile& tile, bool deleteImage) {
     if (tile.task_) {
-      if (prerenderTile1_ == &tile) {
-        prerenderTile1_ = nullptr;
-      } else {
-        STU_ASSERT(prerenderTile2_ == &tile);
-        prerenderTile2_ = nullptr;
-      }
+      const bool didOccupySlot = clearPrerenderTilePointer(tile);
+      STU_ASSERT(didOccupySlot);
       if (tile.isUsedByTask()) {
         removeTileLayer(tile);
       }
@@ -999,12 +1079,8 @@ private:
   bool isTileUsedByTask(Tile& tile) {
     if (!tile.task_) return false;
     if (tile.isUsedByTask()) return true;
-    if (prerenderTile1_ == &tile) {
-      prerenderTile1_ = nullptr;
-    } else {
-      STU_ASSERT(prerenderTile2_ == &tile);
-      prerenderTile2_ = nullptr;
-    }
+    const bool didOccupySlot = clearPrerenderTilePointer(tile);
+    STU_ASSERT(didOccupySlot);
     return false;
   }
 
@@ -1149,8 +1225,9 @@ private:
       }
       tile = nullptr;
     }
-    prerenderTile1_ = nullptr;
-    prerenderTile2_ = nullptr;
+    for (PrerenderSlot& slot : prerenderSlots_) {
+      slot = PrerenderSlot{};
+    }
     // Create new new Tiles.
     tempTileVector_.removeAll();
     tempTileVector_.ensureFreeCapacity(newTileCount);
@@ -1244,6 +1321,7 @@ private:
     friend void TiledLayer::insertTileLayer(Tile&);
     friend bool TiledLayer::isTileUsedByTask(Tile&);
     friend void TiledLayer::display();
+    friend void TiledLayer::awaitVisiblePrerenderTasks();
     friend void TiledLayer::resizeTiles(Size<SInt>);
     friend void TiledLayer::moveContents(CGRect, CGSize);
 
@@ -1315,8 +1393,10 @@ private:
       return true;
     }
 
+    /// Renders the tile on a background queue. `completion` runs on that queue afterwards, also
+    /// when the tile was abandoned in the meantime.
     void startPrerenderTask(CGFloat scale, CGFloat inverseScale, STUPredefinedCGImageFormat format,
-                            DrawingBlock drawingBlock)
+                            DrawingBlock drawingBlock, dispatch_block_t completion)
     {
       STU_TRACE("Prerender (%i, %i)", location_.x, location_.y);
       STU_DEBUG_ASSERT(drawingBlock != nullptr);
@@ -1335,6 +1415,7 @@ private:
           STU_ASSERT(expected == Status::usedByTaskAndAbandoned);
           destroyAndFree(this);
         }
+        completion();
       });
       STU_STATIC_CONST_ONCE(dispatch_queue_t, queue,
                             dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
@@ -1640,10 +1721,9 @@ private:
   Rect<SInt> prerenderTileRect_;
   Rect<SInt> visibleTileRect_;
 
-  Tile* prerenderTile1_;
-  CFTimeInterval prerenderTile1StartTimestamp_;
-  Tile* prerenderTile2_;
-  CFTimeInterval prerenderTile2StartTimestamp_;
+  PrerenderSlot prerenderSlots_[maximumPrerenderTaskCount];
+  /// The sign of the last nonzero movement of the visible bounds center, per axis.
+  Point<SInt> prerenderDirection_;
 
   LayerVisibleBoundsObserver visibleBoundsObserver_;
 
@@ -1765,6 +1845,10 @@ using namespace stu_label;
 
 - (void)display {
   impl.display();
+}
+
+- (void)stu_prerenderTaskDidFinish {
+  impl.prerenderTaskDidFinish();
 }
 
 @end

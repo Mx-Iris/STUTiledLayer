@@ -60,7 +60,7 @@
 1. **基准进仓库。** 把探针整理成 `Benchmarks/TiledLayerBenchmark.swift`，配一个 `Scripts/run-benchmark.sh`：构建 Release 版框架、用 `swiftc -O` 编译基准并运行，构建产物目录由参数指定。帧与帧之间改为运行主 run loop，让步骤 4 的预渲染续排能在帧间推进。
 2. **瓦片内局部重绘。** 瓦片新增「待重画区域」`dirtyFrame_`（像素坐标）。`invalidateRect` 把矩形向外取整到整像素；对**有图层且图层正显示图像、没有后台任务**的瓦片，只把相交部分并入 `dirtyFrame_`，旧图像继续显示；待重画区域达到瓦片面积一半时退回整块失效；其余瓦片照旧整块失效。`layout()` 把带待重画区域的可见瓦片放进显示列表；`display()` 用 `PurgeableImage::copyingPixels` 新分配缓冲区、复制旧像素，把上下文裁剪到待重画区域、清空后只对该区域调用绘制回调，再替换图层内容。维持一个不变量：**只有带图层的瓦片才可能有待重画区域**，瓦片失去图层时丢弃它的图像。`moveContents` 与 `resizeTiles` 不把带待重画区域的瓦片当作像素来源。
 3. **分条并行绘制。** `display()` 里需要整块绘制的瓦片，在可见瓦片数少于可用核数时切成若干横带：先为整块瓦片分配缓冲区，再对「瓦片 × 横带」的工作项 `dispatch_apply`，每条横带在缓冲区的对应行区间上建上下文，只对该横带调用绘制回调。横带高度不小于 64 像素，工作项总数约为可用核数的两倍。后台预渲染不分条。
-4. **预渲染调度。** 两个固定槽位改为最多 `prerenderTaskLimit()` 个（可用核数的一半，限制在 2 到 4 之间）。每次布局把空闲槽位填满：先纵向扇区，再横向扇区；`display()` 画完可见瓦片后也填一次，因为 `layout()` 在还有可见瓦片要同步绘制时会提前返回、不安排预渲染（快速滚动时几乎每帧如此）。记住最后一次非零的滚动方向 `prerenderDirection_`，滚动停下后仍按这个方向把当前扇区补完。任务完成时经主队列回调 `-[STUTiledLayer stu_prerenderTaskDidFinish]`，仍有未完成扇区时请求一次布局，用来续排下一个任务。`display()` 按启动顺序等待落进可见区域的所有预渲染任务。
+4. **预渲染调度。** 两个固定槽位改为最多 `prerenderTaskLimit()` 个（可用核数的一半，限制在 2 到 4 之间）。每次布局把空闲槽位填满：先纵向扇区，再横向扇区；`display()` 画完可见瓦片后也填一次，因为 `layout()` 在还有可见瓦片要同步绘制时会提前返回、不安排预渲染（快速滚动时几乎每帧如此）。记住最后一次非零的滚动方向 `prerenderDirection_`，滚动停下后仍按这个方向把当前扇区补完。任务完成时经主队列回调 `-[STUTiledLayer stu_prerenderTaskDidFinish]`，仍有未完成扇区时请求一次布局，用来续排下一个任务。内容失效（`setNeedsRedraw`、`setNeedsRedrawInRect:`、`moveContents`）、内存回收与瓦片重排时清空记住的方向，预渲染等下一次滚动再恢复，与旧行为一致。`display()` 按启动顺序等待落进可见区域的所有预渲染任务。
 
 ### 非目标
 
@@ -83,7 +83,7 @@
 | `STUTiledLayer/STUTiledLayer.mm` · `TiledLayer::invalidateRect` | 修改 | 向外取整；按上文规则记录待重画区域或整块失效 | 局部重绘入口 | 2 |
 | `STUTiledLayer/STUTiledLayer.mm` · `TiledLayer::layout` / `display` | 修改 | 带待重画区域的可见瓦片进入显示列表；`display()` 生成「局部重绘 / 整块分条」工作项并行执行，结束后替换或设置图层内容 | 局部重绘与分条绘制 | 2, 3 |
 | `STUTiledLayer/STUTiledLayer.mm` · `removeTileLayer` / `moveContents` / `resizeTiles` | 修改 | 维持「只有带图层的瓦片才有待重画区域」；带待重画区域的瓦片不作像素来源 | 避免复用过期像素 | 2 |
-| `STUTiledLayer/STUTiledLayer.mm` · `TiledLayer` 预渲染成员 | 修改 | `prerenderTile1_` / `prerenderTile2_` 及时间戳换成 `PrerenderSlot prerenderSlots_[4]`、`prerenderTaskLimit_`、`prerenderDirection_`；新增 `schedulePrerenderTasks`、`prerenderTaskDidFinish`；`clearPrerenderTilePointer`、`abandonTileIfUsedByTaskElseMakeItPurgeableOrDeleteIt`、`isTileUsedByTask` 改为按槽位查找 | 多任务与续排 | 4 |
+| `STUTiledLayer/STUTiledLayer.mm` · `TiledLayer` 预渲染成员 | 修改 | `prerenderTile1_` / `prerenderTile2_` 及时间戳换成 `PrerenderSlot prerenderSlots_[4]`、`prerenderDirection_`；新增静态函数 `prerenderTaskLimit()`、`schedulePrerenderTasks`、`nextTileToPrerender`、`awaitVisiblePrerenderTasks`、`prerenderTaskDidFinish`；失效、内存回收与重排瓦片时清空 `prerenderDirection_`；`clearPrerenderTilePointer`、`abandonTileIfUsedByTaskElseMakeItPurgeableOrDeleteIt`、`isTileUsedByTask` 改为按槽位查找 | 多任务与续排 | 4 |
 | `STUTiledLayer/STUTiledLayer.mm` · `STUTiledLayer` | 修改 | 私有方法 `-stu_prerenderTaskDidFinish`，转发给 `impl.prerenderTaskDidFinish()` | 主线程续排入口 | 4 |
 | `STUTiledLayer/STUTiledLayer.h` | 修改 | `drawingBlock` 与 `setNeedsRedrawInRect:` 的文档注释：`rect` 可能是瓦片的一部分、上下文已裁剪到它、会被多个线程同时调用；失效矩形向外取整，应覆盖所有外观改变的像素 | 调用方契约 | 2 |
 | `README.md` | 修改 | Usage 中补充绘制回调契约与局部重绘行为 | 公开文档 | 2 |
@@ -136,7 +136,7 @@ TiledLayer::layout()
 TiledLayer::display()
 +   ... after drawing visible tiles:
 +   schedulePrerenderTasks()        // the case layout() skips
-+     while idle slots (up to prerenderTaskLimit_):
++     while idle slots (up to prerenderTaskLimit()):
 +       tile = next tile in vertical sector, else in horizontal sector
 +       start task(tile, completion)
 
@@ -213,7 +213,7 @@ struct PrerenderSlot {
 };
 static constexpr Int maximumPrerenderTaskCount = 4;
 PrerenderSlot prerenderSlots_[maximumPrerenderTaskCount];
-Int prerenderTaskLimit_;          // clamp(activeProcessorCount / 2, 2, 4), set in init
+static Int prerenderTaskLimit(); // clamp(activeProcessorCount / 2, 2, 4)
 Point<SInt> prerenderDirection_;  // sign of the last nonzero visible-bounds center delta per axis
 ```
 
@@ -265,12 +265,12 @@ Point<SInt> prerenderDirection_;  // sign of the last nonzero visible-bounds cen
 
 1. **基准进仓库（已完成）** —— 改动地图：`Benchmarks/TiledLayerBenchmark.swift`、`Scripts/run-benchmark.sh`、`CLAUDE.md`、`docs/README.md`、本提案
    - 依赖：无
-   - 行为：`runBenchmarkScriptPrintsAllModesAndScenarios`；`benchmarkDrainsTheMainRunLoopBetweenFrames`
+   - 行为（脚本输出，没有单元测试）：一条命令输出两种负载、四种模式的首帧、三种滚动速度与改一格三项；帧与帧之间运行主 run loop
    - 验收：`DEVELOPER_DIR=… queued-build Scripts/run-benchmark.sh <产物目录>` → 退出码 0，输出轻、重两种负载下四种模式的首帧、三种滚动速度、改一格三项，数值与「前期调研」的基线同一量级
    - 证据：`DEVELOPER_DIR=/Applications/Xcode-26.6.0.app/Contents/Developer queued-build Scripts/run-benchmark.sh /Volumes/DerivedData/Agents.noindex/claude/DerivedData/STUTiledLayer-Benchmark` → 退出码 0。确定性指标与基线一致：自动模式改一格 `redrawn area per edit 295.7 cells`，小模式轻内容 5000 点每秒 `drawn synchronously 13.1 screens (1281 calls)`。计时偏慢约两成（如自动模式轻内容改一格 `median 4.55 ms`、重内容 `median 14.54 ms`），运行开始时 1 分钟负载为 47。这次编出的程序另存为 `TiledLayerBenchmark-Baseline`，后续步骤与它前后紧挨着运行比较
 2. **瓦片内局部重绘（已完成）** —— 改动地图：`PurgeableImage`（`copyingPixels`）、`Tile` 待重画区域、`invalidateRect`、`layout` / `display`、`removeTileLayer` / `moveContents` / `resizeTiles`、`STUTiledLayer.h`、`README.md`、测试支持与 `PartialRedrawTests`
    - 依赖：步骤 1
-   - 行为：`redrawingOneCellDrawsOnlyThatCell`；`partialRedrawMatchesFullRedraw`（整像素、半像素、跨瓦片、透明内容）；`invalidatingMostOfATileRedrawsTheWholeTile`；`invalidatingBeforeMovingDoesNotReuseStalePixels`；`tileLosingItsLayerDiscardsPendingRedraw`；`offscreenCachedTilesAreStillDiscarded`
+   - 行为：`redrawingOneCellDrawsOnlyThatCell`；`partialRedrawMatchesFullRedraw`（整像素、半像素、跨瓦片、透明内容）；`invalidatingMostOfATileRedrawsTheWholeTile`；`invalidatingBeforeMovingDoesNotReuseStalePixels`；`tileLosingItsLayerDiscardsPendingRedraw`；`offscreenCachedTileIsDiscarded`；`resizingTilesAfterAnInvalidationDoesNotReuseStalePixels`；`memoryPressureDiscardsPendingRedrawOfHiddenTiles`（后两条由第 1 轮自审补上）
    - 验收：`queued-build swift-xcode-build test …` 全部通过；基准中自动模式「改一格」轻、重内容中位数都 ≤ 2 ms，平均每次重画 ≤ 4 格
    - 证据：先写的 `redrawingOneCellDrawsOnlyThatCell` 与 `partialRedrawMatchesFullRedraw` 在改动前失败（`drawnArea → 65536.0`，即整块 256×256 瓦片）；改动后 `DEVELOPER_DIR=…Xcode-26.6.0… queued-build swift-xcode-build test --scheme STUTiledLayerTests …` → 退出码 0，`tests: 22 passed, 0 failed`。基准（`Scripts/run-benchmark.sh … modes=automatic` 与基线程序前后运行，1 分钟负载约 7）：重画面积从 `295.7 cells` 降到 `1.0 cells`；轻内容中位数 4.41 → 1.61 ms，重内容 14.81 → 2.55 ms。重内容那次排在同一进程的首帧与滚动之后；单独运行 `workloads=heavy` / `light` 各两次为 1.21、1.54 ms 与 1.37、1.36 ms，均 ≤ 2 ms
 3. **分条并行绘制（暂停：实测变慢，待用户决定）** —— 改动地图：`PurgeableImage`（分配构造与 `drawRows`）、`Tile::renderRows`、`display`、`BandedRenderingTests`
@@ -280,9 +280,9 @@ Point<SInt> prerenderDirection_;  // sign of the last nonzero visible-bounds cen
    - 证据：未通过。实现后 25 个测试全部通过（分条结果与一次画完逐字节一致，含 2 倍像素与半透明内容），但基准与基线程序前后运行（1 分钟负载 6 到 9）时首帧变慢：自动模式重内容 47.64 ms 对基线 30.29 ms，轻内容 6.35 ms 对 5.72 ms；大瓦片模式重内容 37.41 ms 对 30.43 ms。原因见「前期调研」中的多线程绘制小实验：文字绘制不随线程数扩展，分条只增加了跨带重复绘制。实现留在本地分支 `spike/rendering-performance-banded-drawing`，功能分支已退回第 2 步完成时的状态
 4. **预渲染调度（已完成）** —— 改动地图：预渲染成员与函数、`startPrerenderTask` 完成回调、`-stu_prerenderTaskDidFinish`、`CLAUDE.md`、`PrerenderSchedulingTests`
    - 依赖：步骤 1
-   - 行为：`severalPrerenderTasksRunConcurrentlyWhileScrollingVertically`；`prerenderingContinuesAfterScrollingStopsUntilTheSectorIsComplete`；`prerenderingStopsOnceTheSectorIsComplete`；`displayAwaitsEveryVisiblePrerenderTask`
+   - 行为：`severalPrerenderTasksRunConcurrentlyWhileScrollingVertically`；`prerenderingContinuesAfterScrollingStopsUntilTheSectorIsComplete`（含「补完后停止、不越界」的断言）；`displayAwaitsEveryVisiblePrerenderTask`；`invalidationDoesNotRestartPrerendering`；`resizingTilesDoesNotRestartPrerendering`；`memoryPressureStopsPrerendering`（后三条由第 1 轮自审补上）
    - 验收：测试全部通过；基准中小模式轻内容 5000 点每秒的同步绘制 ≤ 3 屏（基线 13.1），中模式重内容 15000 点每秒超过 8.3 ms 的帧 ≤ 10 / 360（基线 81）；自动模式各项不劣于基线
-   - 证据：先写的三个调度测试在改动前全部超时失败（旧调度在首次显示后不再预渲染）；改动后 `queued-build swift-xcode-build test …` → 退出码 0，`tests: 25 passed, 0 failed`，连跑三遍结果相同。完整基准与基线程序前后运行（1 分钟负载约 8）：小模式轻内容 5000 点每秒同步绘制 13.1 → 1.0 屏，超过 8.3 ms 的帧 11 → 0；中模式重内容 15000 点每秒超时帧 25 → 0、同步绘制 42.9 → 0.4 屏；全部模式、全部速度都没有超过 8.3 ms 的帧；自动模式滚动不变（同步绘制 0 屏）。同一次运行中首帧变慢（自动模式重内容 22.8 → 49.0 ms），原因是首帧测量连续创建图层，上一个图层开始的后台预渲染与下一个图层的首帧争用 CoreText；基准改为每次首帧前先等 0.5 秒后，用同一份基准代码链接两个框架交替运行三轮，首帧中位数（轻·自动、轻·大、重·自动、重·大）新版 8.06 / 5.62 / 28.42 / 32.58 ms，基线 11.92 / 5.22 / 33.64 / 34.93 ms，没有稳定差异
+   - 证据：先写的三个调度测试（`severalPrerenderTasks…`、`prerenderingContinues…`、`displayAwaits…`）在改动前全部超时失败（旧调度在首次显示后不再预渲染）；改动后 `queued-build swift-xcode-build test …` → 退出码 0，`tests: 25 passed, 0 failed`，连跑三遍结果相同。完整基准与基线程序前后运行（1 分钟负载约 8）：小模式轻内容 5000 点每秒同步绘制 13.1 → 1.0 屏，超过 8.3 ms 的帧 11 → 0；中模式重内容 15000 点每秒超时帧 25 → 0、同步绘制 42.9 → 0.4 屏；全部模式、全部速度都没有超过 8.3 ms 的帧；自动模式滚动不变（同步绘制 0 屏）。同一次运行中首帧变慢（自动模式重内容 22.8 → 49.0 ms），原因是首帧测量连续创建图层，上一个图层开始的后台预渲染与下一个图层的首帧争用 CoreText；基准改为每次首帧前先等 0.5 秒后，用同一份基准代码链接两个框架交替运行三轮，首帧中位数（轻·自动、轻·大、重·自动、重·大）新版 8.06 / 5.62 / 28.42 / 32.58 ms，基线 11.92 / 5.22 / 33.64 / 34.93 ms，没有稳定差异
 
 C1. **检查点：已实现的优化合起来没有回归（已完成）** —— 依赖：步骤 2、4（步骤 3 暂停）
    - 验收：完整测试通过；iOS 模拟器版框架编译通过；完整基准跑一遍，与基线逐项对比，除上述改进项外其余项不劣于基线（超出噪声的差异逐条说明）
@@ -303,6 +303,7 @@ C1. **检查点：已实现的优化合起来没有回归（已完成）** —�
 | 2026-12-07 | 分条并行绘制暂停 | 实现后首帧反而变慢（重内容 47.6 ms 对基线 30.3 ms）；小实验表明文字绘制不随线程数扩展。实现存入本地分支 `spike/rendering-performance-banded-drawing`，功能分支退回第 2 步；是否放弃这一步待用户决定 |
 | 2026-12-07 | 预渲染并发数 | 同一原因下，更多并发的后台文字绘制不会提高吞吐，还可能与主线程的同步绘制争用；第 4 步的收益主要来自完成后续排，并发上限按基准实测再定 |
 | 2026-12-07 | 显示后也安排预渲染 | 实现时发现 `layout()` 在还有可见瓦片要同步绘制时提前返回、不安排预渲染；快速滚动或小瓦片时几乎每帧都会露出新瓦片，预渲染因此几乎排不上，这正是基线里小、中瓦片模式退回同步绘制的主因。`display()` 画完可见瓦片后补一次 `schedulePrerenderTasks()`，属提案方向内的细节 |
-| 2026-12-07 | 首次显示后即开始预渲染 | 首次布局时可见区域中心从原点移开，算作一次向下移动；配合上一条，首次显示后会把下方的预渲染区域（可视区两倍范围内）补完。工作量有界，换来打开文档后向下滚动时不再同步绘制 |
+| 2026-12-07 | 首次显示后即开始预渲染 | 首次布局时可见区域中心从原点移开，算作一次向右下的移动；配合上一条，首次显示后会把下方、以及图层比可视区宽时右侧的预渲染区域（各为可视区两倍范围内）补完。工作量有界，换来打开文档后向下滚动时不再同步绘制 |
 | 2026-12-07 | 预渲染并发数维持 2 到 4 | 后台文字绘制与主线程的同步绘制会争用 CoreText，但滚动基准中所有模式、所有速度都没有超过 8.3 ms 的帧，同步绘制大幅减少；单独测量时首帧也没有稳定差异，所以保留提案的上限 |
 | 2026-12-07 | 基准的首帧测量互相隔离 | 连续创建图层时，上一个图层留下的后台预渲染会拖慢下一个图层的首帧（自动模式重内容 22.8 → 49.0 ms），这测的是两次显示的重叠而不是首帧本身；改为每次首帧前先等 0.5 秒 |
+| 2026-12-07 | 第 1 轮自审 | 8 条发现。修复两条本分支引入的问题并各补复现测试：内容失效后立即重启预渲染，下一次失效要等这些任务（`invalidationDoesNotRestartPrerendering`，修前失败：失效后多启动 4 个任务）；内存回收后续排立刻重新占用内存（`memoryPressureStopsPrerendering`，修前失败：回收后又启动 32 个）。横向排查同类时又发现瓦片重排后同样会重启预渲染，拖动改窗口宽度时每帧都要等待（`resizingTilesDoesNotRestartPrerendering`，修前失败：重排后又启动 32 个）。三处都改为清空记住的滚动方向。补上 `resizeTiles` 与内存回收两条局部重绘路径的守护测试；修正提案的行为名、成员名、首次显示预渲染的范围描述，同步 `CLAUDE.md` 与网页版 |

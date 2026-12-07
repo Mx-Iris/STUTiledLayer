@@ -68,7 +68,7 @@ The public `STUTiledLayer` class is a thin Objective-C shell. All logic lives in
 - **`TiledLayer`** — owns tiles, manages layout/display cycle, drives pre-rendering
 - **`Tile`** (nested class) — one tile: holds a `PurgeableImage`, a `STUTileLayer`, a dispatch task, and a `CancellationFlag`
 - **Rendering flow**: `layoutSublayers` → `TiledLayer::layout()` (compute visible rect, schedule async pre-renders) → `display` → `TiledLayer::display()` (sync-render remaining visible tiles via `dispatch_apply`)
-- Pre-rendering uses `QOS_CLASS_USER_INITIATED` queue with up to 2–4 concurrent tasks (half the processors). It fills the sector ahead of the last scroll direction, also after `display()` and after each task finishes, so it continues when scrolling stops until that sector is complete
+- Pre-rendering uses `QOS_CLASS_USER_INITIATED` queue with up to 2–4 concurrent tasks (half the processors). It fills the sector ahead of the last scroll direction, also after `display()` and after each task finishes, so it continues when scrolling stops until that sector is complete. Invalidation, memory release and tile resizing clear the remembered direction, so prerendering resumes with the next scroll
 
 ### Key support files under `STUTiledLayer/stu/`
 
@@ -95,7 +95,8 @@ The public `STUTiledLayer` class is a thin Objective-C shell. All logic lives in
 
 Refresh methods:
 - `setNeedsRedraw` — invalidate all cached images
-- `setNeedsRedrawInRect:` (`setNeedsRedrawIn(_:)` in Swift) — invalidate overlapping tiles
+- `setNeedsRedrawInRect:` (`setNeedsRedrawIn(_:)` in Swift) — redraw a rect; displayed tiles keep
+  their cached pixels outside it (rounded out to whole pixels) and only the rect is drawn again
 - `moveContentsInRect:byOffset:` (`moveContents(in:by:)` in Swift) — reuse cached
   images for a rectangle translation and redraw uncovered or unavailable tiles
 

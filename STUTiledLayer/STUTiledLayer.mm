@@ -692,6 +692,9 @@ private:
   void resetRenderStateAfterInvalidation() {
     visibleTileRect_ = Rect<SInt>{tileRect_.origin(), Size<SInt>{}};
     prerenderTileRect_ = visibleTileRect_;
+    // Prerendering resumes with the next scroll. Restarting it right away would redraw the
+    // discarded sector, and a further invalidation would have to wait for those tasks.
+    prerenderDirection_ = Point<SInt>{};
     for (bool& value : sectorPrerendered_) {
       value = false;
     }
@@ -1155,6 +1158,9 @@ private:
                  oldTileSize.width, oldTileSize.height, tileSize_.width, tileSize_.height);
     if (tiles_.isEmpty()) return;
     STU_ASSERT(tiles_.count() == tileRect_.area());
+    // Prerendering resumes with the next scroll. Otherwise every resize of a live window resize
+    // would start tasks that the next resize has to wait for.
+    prerenderDirection_ = Point<SInt>{};
     // The rect of new tiles completely contained in the old rect.
     const Rect newTileRect = [&](){
       Rect bounds = tileRect_;
@@ -1571,6 +1577,8 @@ private:
   }
 
   void releaseMemory() {
+    // Stop continuing prerendering, which would pin and redraw the released tiles right away.
+    prerenderDirection_ = Point<SInt>{};
     if (!visibleBoundsObserver_.screen()) {
       removeAllTiles();
       setNeedsLayout();

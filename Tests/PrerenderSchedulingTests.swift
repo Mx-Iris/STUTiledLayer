@@ -34,6 +34,64 @@ struct PrerenderSchedulingTests {
         #expect(!stage.tiledLayer.needsLayout(), "No further layout is requested once the sector is complete.")
     }
 
+    @Test("Invalidating the content does not start prerendering until the next scroll")
+    func invalidationDoesNotRestartPrerendering() async throws {
+        let stage = try PrerenderStage(prerenderDrawingDuration: 0)
+        stage.scroll(to: 0)
+        let sectorTileCount = stage.sectorBelowVisibleArea().count
+        try await stage.waitUntil(timeout: 3) { stage.probe.prerenderedRectangles.count >= sectorTileCount }
+        try await Task.sleep(for: .milliseconds(100))
+        stage.driveLayout()
+        let startedBeforeInvalidation = stage.probe.startedPrerenderCount
+
+        stage.tiledLayer.setNeedsRedraw()
+        stage.driveLayout()
+        try await Task.sleep(for: .milliseconds(200))
+        stage.driveLayout()
+
+        #expect(stage.probe.startedPrerenderCount == startedBeforeInvalidation,
+                "Repeated invalidations must not make the main thread wait for discarded prerendering.")
+    }
+
+    @Test("Changing the tile size does not start prerendering until the next scroll")
+    func resizingTilesDoesNotRestartPrerendering() async throws {
+        let stage = try PrerenderStage(prerenderDrawingDuration: 0.02)
+        stage.scroll(to: 0)
+        try await stage.waitUntil(timeout: 2) { stage.probe.startedPrerenderCount >= 1 }
+
+        // Live window resizing changes automatic tile sizes in every frame; each resize waits for
+        // the prerender tasks whose tiles it reuses, so it must not start new ones.
+        // 33-point tiles straddle the cached 32-point ones, so the sector cannot be patched from them.
+        stage.tiledLayer.customTileSize = CGSize(width: 33, height: 33)
+        stage.driveLayout()
+        let startedAfterResize = stage.probe.startedPrerenderCount
+        for _ in 0 ..< 30 {
+            try await Task.sleep(for: .milliseconds(10))
+            stage.driveLayout()
+        }
+
+        #expect(stage.probe.startedPrerenderCount - startedAfterResize <= 4)
+    }
+
+    @Test("Memory pressure stops prerendering until the next scroll")
+    func memoryPressureStopsPrerendering() async throws {
+        let stage = try PrerenderStage(prerenderDrawingDuration: 0.02)
+        stage.scroll(to: 0)
+        try await stage.waitUntil(timeout: 2) { stage.probe.startedPrerenderCount >= 1 }
+
+        NotificationCenter.default.post(name: Notification.Name("STUDidReceiveMemoryPressureNotification"),
+                                        object: nil)
+        let startedAtRelease = stage.probe.startedPrerenderCount
+        for _ in 0 ..< 30 {
+            try await Task.sleep(for: .milliseconds(10))
+            stage.driveLayout()
+        }
+
+        // Tasks that were already past their cancellation check may still draw; nothing new may start.
+        #expect(stage.probe.startedPrerenderCount - startedAtRelease <= 4)
+        #expect(stage.probe.startedPrerenderCount < stage.sectorBelowVisibleArea().count)
+    }
+
     @Test("Display waits for every visible prerender task")
     func displayAwaitsEveryVisiblePrerenderTask() async throws {
         let stage = try PrerenderStage(prerenderDrawingDuration: 0.05)

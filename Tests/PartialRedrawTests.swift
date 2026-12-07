@@ -121,6 +121,43 @@ struct PartialRedrawTests {
         #expect(try scroller.renderedPixels(atOffset: 0) == reference.renderedPixels(atOffset: 0))
     }
 
+    @Test("Changing the tile size after an invalidation does not reuse the stale pixels")
+    func resizingTilesAfterAnInvalidationDoesNotReuseStalePixels() throws {
+        let changedRectangle = CGRect(x: 96, y: 48, width: 24, height: 16)
+        let originalImage = try patternedImage(size: Self.layerSize)
+        let recorder = DrawingRecorder(image: originalImage)
+        let layer = makeLayer(size: Self.layerSize, recorder: recorder, tileSize: Self.tileSize)
+        _ = try renderedPixels(of: layer)
+
+        let updatedImage = try image(originalImage, size: Self.layerSize, filling: changedRectangle)
+        recorder.replaceImage(updatedImage)
+        layer.setNeedsRedrawIn(changedRectangle)
+        let resizedTileSize = CGSize(width: 128, height: 128)
+        layer.customTileSize = resizedTileSize
+
+        let referenceLayer = makeLayer(size: Self.layerSize, recorder: DrawingRecorder(image: updatedImage),
+                                       tileSize: resizedTileSize)
+        #expect(try renderedPixels(of: layer) == renderedPixels(of: referenceLayer))
+    }
+
+    @Test("A partly stale tile that loses its layer under memory pressure is drawn again completely")
+    func memoryPressureDiscardsPendingRedrawOfHiddenTiles() throws {
+        let changedRectangle = CGRect(x: 16, y: 10, width: 24, height: 16)
+        let scroller = try ScrolledTiledLayer()
+        _ = try scroller.renderedPixels(atOffset: 0)
+        // The first tiles are no longer visible but keep their layers.
+        _ = try scroller.renderedPixels(atOffset: 128)
+
+        let updatedImage = try image(scroller.image, size: ScrolledTiledLayer.layerSize, filling: changedRectangle)
+        scroller.recorder.replaceImage(updatedImage)
+        scroller.tiledLayer.setNeedsRedrawIn(changedRectangle)
+        NotificationCenter.default.post(name: Notification.Name("STUDidReceiveMemoryPressureNotification"),
+                                        object: nil)
+
+        let reference = try ScrolledTiledLayer(image: updatedImage)
+        #expect(try scroller.renderedPixels(atOffset: 0) == reference.renderedPixels(atOffset: 0))
+    }
+
     @Test("A cached tile without a layer is drawn again completely after an invalidation")
     func offscreenCachedTileIsDiscarded() throws {
         let changedRectangle = CGRect(x: 16, y: 10, width: 24, height: 16)

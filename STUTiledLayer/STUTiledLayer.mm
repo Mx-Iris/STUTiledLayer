@@ -261,14 +261,16 @@ public:
                 visibleTileRect_.x.start, visibleTileRect_.x.end - 1,
                 visibleTileRect_.y.start, visibleTileRect_.y.end - 1);
       forEachTileIn(visibleTileRect, [&](Point<SInt> location, Tile*& tile) {
-        if (tile && tile->layerHasImage()) return;
+        if (tile && tile->layerHasImage() && !tile->hasDirtyFrame()) return;
         if (!tile) {
           tile = getSpareTileOrCreateOne(location);
         }
         if (!tile->hasLayer()) {
           insertTileLayer(*tile);
         }
-        if (isTileUsedByTask(*tile)) {
+        if (tile->hasDirtyFrame()) {
+          displayTiles.append(tile);
+        } else if (isTileUsedByTask(*tile)) {
           visibleTileIsBeingPrerendered = true;
         } else if (!tile->trySetLayerImage()) {
           displayTiles.append(tile);
@@ -348,15 +350,19 @@ public:
       if (displayTiles.count() == 1) {
          Tile& tile = *displayTiles[0];
          STU_TRACE("Render: (%i, %i)", tile.location().x, tile.location().y);
-         tile.render(displayScale_, inverseDisplayScale_, imageFormat_, drawingBlock_);
+         renderDisplayTile(tile);
       } else {
         dispatch_apply(sign_cast(displayTiles.count()), maximumPriorityQueue(), ^(UInt index) {
           Tile& tile = *displayTiles[sign_cast(index)];
           STU_TRACE("Render in parallel: (%i, %i)", tile.location().x, tile.location().y);
-          tile.render(displayScale_, inverseDisplayScale_, imageFormat_, drawingBlock_);
+          renderDisplayTile(tile);
         });
       }
       for (Tile* const tile : displayTiles) {
+        if (tile->hasDirtyFrame()) {
+          tile->dirtyFrame_ = {};
+          tile->clearLayerImage();
+        }
         tile->setLayerImage();
       }
       displayTiles.removeAll();
@@ -385,6 +391,17 @@ public:
     isDisplaying_ = false;
   }
 
+  /// Draws a tile collected by layout(): only the stale part of a partly stale tile, else the
+  /// whole tile. Runs concurrently for different tiles.
+  void renderDisplayTile(Tile& tile) {
+    if (tile.hasDirtyFrame()
+        && tile.renderDirtyFrame(displayScale_, inverseDisplayScale_, drawingBlock_))
+    {
+      return;
+    }
+    tile.render(displayScale_, inverseDisplayScale_, imageFormat_, drawingBlock_);
+  }
+
   // MARK: - Invalidation
 
   void invalidateAllTiles() {
@@ -403,15 +420,15 @@ public:
     checkNotDisplaying();
     if (tiles_.isEmpty() || tileSize_.width == 0 || tileSize_.height == 0) return;
 
-    // Convert from point coordinates to pixel coordinates.
-    auto pixelBounds = Rect<CGFloat>{rect} * displayScale_;
-    pixelBounds.roundToNearbyInt();
+    // Convert from point coordinates to pixel coordinates, rounding outward so that every pixel
+    // the rect touches is redrawn.
+    const auto pixelBounds = Rect<CGFloat>{rect} * displayScale_;
     // Clamp to layer pixel bounds.
     Rect<SInt> clampedPixelRect = {
-      Range{max(SInt{0}, truncateFloatTo<SInt>(pixelBounds.x.start)),
-            min(size_.width, truncateFloatTo<SInt>(pixelBounds.x.end))},
-      Range{max(SInt{0}, truncateFloatTo<SInt>(pixelBounds.y.start)),
-            min(size_.height, truncateFloatTo<SInt>(pixelBounds.y.end))}
+      Range{max(SInt{0}, truncateFloatTo<SInt>(std::floor(pixelBounds.x.start))),
+            min(size_.width, truncateFloatTo<SInt>(std::ceil(pixelBounds.x.end)))},
+      Range{max(SInt{0}, truncateFloatTo<SInt>(std::floor(pixelBounds.y.start))),
+            min(size_.height, truncateFloatTo<SInt>(std::ceil(pixelBounds.y.end)))}
     };
     if (clampedPixelRect.isEmpty()) return;
 
@@ -421,6 +438,9 @@ public:
 
     forEachTileIn(affectedTileRect, [&](Point<SInt> location __unused, Tile*& tile) {
       if (!tile) return;
+      // A displayed tile keeps its image and redraws only the stale part when it is displayed
+      // next. Other tiles are discarded, so that no partly stale image outlives its layer.
+      if (tile->canRedrawPartially() && tile->tryAddDirtyFrame(clampedPixelRect)) return;
       clearPrerenderTilePointer(*tile);
       tile->invalidate();
     });
@@ -493,7 +513,8 @@ public:
         clearPrerenderTilePointer(*tile);
         tile->invalidate();
       }
-      tile->tempCGImage_ = tile->image_.createCGImage();
+      // A partly stale image is not a valid source; its area is drawn again instead.
+      tile->tempCGImage_ = tile->hasDirtyFrame() ? nullptr : tile->image_.createCGImage();
     }
 
     updateScreenSizeAndTileSize(visibleBoundsObserver_.screen());
@@ -907,6 +928,7 @@ private:
     Tile* const tile = spareTiles_.isEmpty() ? mallocNew<Tile>().toRawPointer()
                      : spareTiles_.popLast();
     tile->location_ = location;
+    tile->dirtyFrame_ = {};
     auto frame = Rect{{location.x*tileSize_.width, location.y*tileSize_.height}, tileSize_};
     frame.x.end = min(frame.x.end, size_.width);
     frame.y.end = min(frame.y.end, size_.height);
@@ -920,6 +942,11 @@ private:
     tile.clearLayerImage();
     spareLayers_.append(SpareTileLayer{tile.layer_, true});
     tile.layer_ = nil;
+    if (tile.hasDirtyFrame()) {
+      // Only a tile with a layer can be redrawn partially; drop the partly stale image.
+      tile.dirtyFrame_ = {};
+      tile.image_ = PurgeableImage();
+    }
   }
 
   void removeSpareLayersFromSuperLayer() {
@@ -1092,7 +1119,8 @@ private:
           const Rect tileRect = tileRectOverlappingNonNegativeBounds(newTileFrame, oldTileSize);
           if (forEachTileIn(tileRect,
                             [&](Point<SInt> location __unused, Tile* tile) {
-                              return tile && tile->tryMakeNonPurgeableUntilNextCGImageIsCreated();
+                              return tile && !tile->hasDirtyFrame()
+                                  && tile->tryMakeNonPurgeableUntilNextCGImageIsCreated();
                             }))
           {
             const auto & [word, mask] = bitArrayWordAndMask(newTileIndex);
@@ -1203,6 +1231,9 @@ private:
     /// Must only be accessed from the TiledLayer if task is null.
     PurgeableImage image_;
     bool layerHasImage_;
+    /// The part of the frame, in layer pixels, whose cached pixels are stale. Only a tile whose
+    /// layer displays its image can have one; empty otherwise.
+    Rect<SInt> dirtyFrame_;
     CancellationFlag isCancelled_;
     std::atomic<Status> status_{Status::notUsedByTask};
     std::atomic<SInt> neededArea_{};
@@ -1235,6 +1266,53 @@ private:
                                                                      .ty =  frame.y.end});
                                 drawingBlock(context, frame*inverseScale, &isCancelled_);
                               }};
+    }
+
+    bool hasDirtyFrame() const {
+      return !dirtyFrame_.isEmpty();
+    }
+
+    /// Whether the stale part of the image can be redrawn on its own: the layer shows a complete
+    /// image and no task writes to it.
+    bool canRedrawPartially() const {
+      return layer_ && layerHasImage_ && !task_;
+    }
+
+    /// Marks the part of `pixelRectangle` inside the frame as stale. Returns false, without
+    /// changing anything, if the stale part would cover at least half of the tile; redrawing the
+    /// whole tile is cheaper then.
+    [[nodiscard]]
+    bool tryAddDirtyFrame(Rect<SInt> pixelRectangle) {
+      STU_DEBUG_ASSERT(canRedrawPartially());
+      Rect<SInt> dirtyFrame = pixelRectangle.intersection(frame_);
+      if (dirtyFrame.isEmpty()) return true;
+      if (hasDirtyFrame()) {
+        dirtyFrame = dirtyFrame.convexHull(dirtyFrame_);
+      }
+      const Int64 dirtyArea = Int64{dirtyFrame.width()}*dirtyFrame.height();
+      const Int64 frameArea = Int64{frame_.width()}*frame_.height();
+      if (2*dirtyArea >= frameArea) return false;
+      dirtyFrame_ = dirtyFrame;
+      return true;
+    }
+
+    /// Replaces the image with a copy whose dirty frame is drawn again. Returns false if the
+    /// cached pixels are unavailable; the caller must then render the whole tile.
+    [[nodiscard]]
+    bool renderDirtyFrame(CGFloat scale, CGFloat inverseScale, DrawingBlock drawingBlock) {
+      STU_DEBUG_ASSERT(hasDirtyFrame());
+      const auto frame = Rect<CGFloat>{frame_};
+      const CGRect dirtyRectangle = Rect<CGFloat>{dirtyFrame_}*inverseScale;
+      PurgeableImage image = PurgeableImage::copyingPixels(image_, [&](CGContext* const context) {
+        CGContextConcatCTM(context, CGAffineTransform{.a = scale, .d = -scale,
+                                                      .tx = -frame.x.start, .ty = frame.y.end});
+        CGContextClipToRect(context, dirtyRectangle);
+        CGContextClearRect(context, dirtyRectangle);
+        drawingBlock(context, dirtyRectangle, &isCancelled_);
+      });
+      if (!image) return false;
+      image_ = std::move(image);
+      return true;
     }
 
     void startPrerenderTask(CGFloat scale, CGFloat inverseScale, STUPredefinedCGImageFormat format,
@@ -1317,6 +1395,7 @@ private:
       isCancelled_.clear();
       clearLayerImage();
       image_ = PurgeableImage();
+      dirtyFrame_ = {};
     }
 
   private:

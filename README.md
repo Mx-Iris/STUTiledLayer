@@ -66,7 +66,7 @@ import STUTiledLayer
 
 let tiledLayer = STUTiledLayer()
 
-// Called on demand to draw the content of each tile.
+// Called on demand to draw the content of `rect`.
 tiledLayer.drawingBlock = { context, rect, cancellationFlag in
     // Draw the content for `rect` into `context`.
     // For long drawing, check `cancellationFlag` to abandon stale work.
@@ -75,6 +75,10 @@ tiledLayer.drawingBlock = { context, rect, cancellationFlag in
 tiledLayer.frame = CGRect(x: 0, y: 0, width: 1024, height: 100_000)
 hostView.layer.addSublayer(tiledLayer)
 ```
+
+`rect` is in points with the origin at the top left of the layer. It may cover a whole tile or
+only part of one, and the context is limited to it, so drawing just the content inside `rect` is
+enough. The block runs on several threads at once and must be thread-safe.
 
 ### Tile sizing
 
@@ -90,8 +94,13 @@ tiledLayer.customTileSize = CGSize(width: 512, height: 512) // each dimension cl
 
 ```swift
 tiledLayer.setNeedsRedraw()                  // invalidate every tile and redraw
-tiledLayer.setNeedsRedrawIn(dirtyRectangle)  // invalidate only tiles overlapping a rect
+tiledLayer.setNeedsRedrawIn(dirtyRectangle)  // redraw only the content inside a rect
 ```
+
+`setNeedsRedrawIn(_:)` rounds the rect out to whole pixels, so pass the whole area whose
+appearance changed, including strokes and antialiased edges. Tiles on screen keep their cached
+pixels outside the rect and only the rect is drawn again, which keeps small edits cheap even with
+large tiles.
 
 ### Moving cached content
 

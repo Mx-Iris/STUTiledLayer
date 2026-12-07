@@ -78,7 +78,7 @@
 | `CLAUDE.md` | 修改 | 基准用法；Architecture 中预渲染描述改为多任务与续排 | 指令与代码一致 | 1, 4 |
 | `docs/README.md` | 修改 | 登记本提案 | 文档索引 | 1 |
 | `STUTiledLayer/stu/PurgeableImage.hpp` / `.mm` · `PurgeableImage` | 修改 | 新增静态工厂 `copyingPixels(const PurgeableImage&, FunctionRef<void(CGContext*)>)`；新增只分配不绘制的构造 `PurgeableImage(SizeInPixels<UInt32>, STUPredefinedCGImageFormat, STUCGImageFormatOptions)` 与 `drawRows(Range<UInt32>, FunctionRef<void(CGContext*)>)` | 局部重绘与分条绘制都要直接操作缓冲区 | 2, 3 |
-| `STUTiledLayer/STUTiledLayer.mm` · `TiledLayer::Tile` | 修改 | 新增 `dirtyFrame_` 及 `hasDirtyFrame` / `addDirtyFrame` / `clearDirtyFrame`、`renderDirtyFrame`、`renderRows`、`replaceLayerImage`；`invalidate()` 清空待重画区域；`startPrerenderTask` 增加完成回调参数 | 瓦片级的新渲染方式 | 2, 3, 4 |
+| `STUTiledLayer/STUTiledLayer.mm` · `TiledLayer::Tile` | 修改 | 新增 `dirtyFrame_` 及 `hasDirtyFrame` / `canRedrawPartially` / `tryAddDirtyFrame`、`renderDirtyFrame`、`renderRows`；`invalidate()` 清空待重画区域；`startPrerenderTask` 增加完成回调参数 | 瓦片级的新渲染方式 | 2, 3, 4 |
 | `STUTiledLayer/STUTiledLayer.mm` · `TiledLayer::invalidateRect` | 修改 | 向外取整；按上文规则记录待重画区域或整块失效 | 局部重绘入口 | 2 |
 | `STUTiledLayer/STUTiledLayer.mm` · `TiledLayer::layout` / `display` | 修改 | 带待重画区域的可见瓦片进入显示列表；`display()` 生成「局部重绘 / 整块分条」工作项并行执行，结束后替换或设置图层内容 | 局部重绘与分条绘制 | 2, 3 |
 | `STUTiledLayer/STUTiledLayer.mm` · `removeTileLayer` / `moveContents` / `resizeTiles` | 修改 | 维持「只有带图层的瓦片才有待重画区域」；带待重画区域的瓦片不作像素来源 | 避免复用过期像素 | 2 |
@@ -105,10 +105,8 @@
     for tile in affected tiles:
 -     tile.invalidate()                              // drop the whole image
 +     if tile.hasLayer && tile.layerHasImage && !tile.task:
-+       tile.addDirtyFrame(rect ∩ tile.frame)        // old pixels stay on screen
-+       if dirtyFrame.area * 2 >= tile.frame.area: tile.invalidate()
-+     else:
-+       tile.invalidate()
++       if tile.tryAddDirtyFrame(rect ∩ tile.frame): continue   // old pixels stay on screen
++     tile.invalidate()                                            // also when half the tile is stale
 
 TiledLayer::layout()                                 // visible tiles
 -   skip tile if layerHasImage
@@ -122,7 +120,7 @@ TiledLayer::display()
 +     tile to draw     -> PurgeableImage(size) once, then Tile::renderRows(band) per row band
 +   dispatch_apply(work items)
 -   setLayerImage
-+   setLayerImage / replaceLayerImage
++   dirty tile: clear dirtyFrame and layer contents, then setLayerImage
 ```
 
 预渲染调度：
@@ -177,7 +175,7 @@ public:
 
 ### 局部重绘
 
-- `Tile::dirtyFrame_`：`Rect<SInt>`，层像素坐标，空矩形表示没有待重画区域；`addDirtyFrame` 取并集后与 `frame_` 求交。
+- `Tile::dirtyFrame_`：`Rect<SInt>`，层像素坐标，空矩形表示没有待重画区域。`canRedrawPartially()` 判断瓦片有图层、图层正显示图像且没有任务；`tryAddDirtyFrame` 把新区域与 `frame_` 求交、与已有区域取并集，结果达到瓦片面积一半时返回 false 且不改动，调用方改为整块失效。
 - `Tile::renderDirtyFrame(scale, inverseScale, drawingBlock)`：
   ```cpp
   image_ = PurgeableImage::copyingPixels(image_, [&](CGContext* context) {
@@ -189,7 +187,7 @@ public:
   });
   ```
   这里在工作线程上执行，旧图像仍被图层内容引用。`copyingPixels` 返回空图像时改为整块 `render`。
-- `display()` 完成绘制后在主线程上：带待重画区域的瓦片调用 `replaceLayerImage()`（`clearLayerImage()` 后 `setLayerImage()`），并 `clearDirtyFrame()`。
+- `display()` 经 `renderDisplayTile` 在工作线程上绘制：带待重画区域的瓦片先试 `renderDirtyFrame`，失败再整块 `render`。完成后在主线程上，带待重画区域的瓦片清空待重画区域、`clearLayerImage()`，再 `setLayerImage()`。
 - `invalidateRect` 的取整：`start = floor(x * scale)`，`end = ceil(x * scale)`，再夹到层像素范围；整块失效路径沿用同一结果。
 - `removeTileLayer(tile)`：瓦片有待重画区域时先 `tile.image_ = PurgeableImage()` 并清空待重画区域，保证没有图层的瓦片不带过期像素。
 - `moveContents`：`tile->tempCGImage_ = tile->hasDirtyFrame() ? nullptr : tile->image_.createCGImage();` 带待重画区域的瓦片视为缺失来源，其目标区域重新绘制；结束时被回收的瓦片清空待重画区域。
@@ -265,11 +263,11 @@ Point<SInt> prerenderDirection_;  // sign of the last nonzero visible-bounds cen
    - 行为：`runBenchmarkScriptPrintsAllModesAndScenarios`；`benchmarkDrainsTheMainRunLoopBetweenFrames`
    - 验收：`DEVELOPER_DIR=… queued-build Scripts/run-benchmark.sh <产物目录>` → 退出码 0，输出轻、重两种负载下四种模式的首帧、三种滚动速度、改一格三项，数值与「前期调研」的基线同一量级
    - 证据：`DEVELOPER_DIR=/Applications/Xcode-26.6.0.app/Contents/Developer queued-build Scripts/run-benchmark.sh /Volumes/DerivedData/Agents.noindex/claude/DerivedData/STUTiledLayer-Benchmark` → 退出码 0。确定性指标与基线一致：自动模式改一格 `redrawn area per edit 295.7 cells`，小模式轻内容 5000 点每秒 `drawn synchronously 13.1 screens (1281 calls)`。计时偏慢约两成（如自动模式轻内容改一格 `median 4.55 ms`、重内容 `median 14.54 ms`），运行开始时 1 分钟负载为 47。这次编出的程序另存为 `TiledLayerBenchmark-Baseline`，后续步骤与它前后紧挨着运行比较
-2. **瓦片内局部重绘** —— 改动地图：`PurgeableImage`（`copyingPixels`）、`Tile` 待重画区域、`invalidateRect`、`layout` / `display`、`removeTileLayer` / `moveContents` / `resizeTiles`、`STUTiledLayer.h`、`README.md`、测试支持与 `PartialRedrawTests`
+2. **瓦片内局部重绘（已完成）** —— 改动地图：`PurgeableImage`（`copyingPixels`）、`Tile` 待重画区域、`invalidateRect`、`layout` / `display`、`removeTileLayer` / `moveContents` / `resizeTiles`、`STUTiledLayer.h`、`README.md`、测试支持与 `PartialRedrawTests`
    - 依赖：步骤 1
    - 行为：`redrawingOneCellDrawsOnlyThatCell`；`partialRedrawMatchesFullRedraw`（整像素、半像素、跨瓦片、透明内容）；`invalidatingMostOfATileRedrawsTheWholeTile`；`invalidatingBeforeMovingDoesNotReuseStalePixels`；`tileLosingItsLayerDiscardsPendingRedraw`；`offscreenCachedTilesAreStillDiscarded`
    - 验收：`queued-build swift-xcode-build test …` 全部通过；基准中自动模式「改一格」轻、重内容中位数都 ≤ 2 ms，平均每次重画 ≤ 4 格
-   - 证据：（实现时填）
+   - 证据：先写的 `redrawingOneCellDrawsOnlyThatCell` 与 `partialRedrawMatchesFullRedraw` 在改动前失败（`drawnArea → 65536.0`，即整块 256×256 瓦片）；改动后 `DEVELOPER_DIR=…Xcode-26.6.0… queued-build swift-xcode-build test --scheme STUTiledLayerTests …` → 退出码 0，`tests: 22 passed, 0 failed`。基准（`Scripts/run-benchmark.sh … modes=automatic` 与基线程序前后运行，1 分钟负载约 7）：重画面积从 `295.7 cells` 降到 `1.0 cells`；轻内容中位数 4.41 → 1.61 ms，重内容 14.81 → 2.55 ms。重内容那次排在同一进程的首帧与滚动之后；单独运行 `workloads=heavy` / `light` 各两次为 1.21、1.54 ms 与 1.37、1.36 ms，均 ≤ 2 ms
 3. **分条并行绘制** —— 改动地图：`PurgeableImage`（分配构造与 `drawRows`）、`Tile::renderRows`、`display`、`BandedRenderingTests`
    - 依赖：步骤 2（两者都改 `display()` 的工作项）
    - 行为：`bandedDisplayMatchesSingleBandDisplay`；`largeVisibleTilesAreSplitIntoRowBands`；`manyVisibleTilesAreNotSplit`
@@ -296,3 +294,4 @@ C1. **检查点：三项优化合起来没有回归** —— 依赖：步骤 2�
 | 2026-12-07 | Accepted | 用户批准，开始实现 |
 | 2026-12-07 | 实现方式 | 在当前会话实现，照提案逐步跑验收并写证据；功能分支与 main 都只留在本地、不推送，因为 main 上已有两个用户决定暂不推送的提交 |
 | 2026-12-07 | 基准比较方式 | 计时受机器负载影响明显（同一基准在负载 47 时慢约两成），后续验收让改动前编出的基线程序与新程序前后紧挨着运行再比较；重画面积与调用次数不受负载影响 |
+| 2026-12-07 | 局部重绘的实现细节 | 方法名取 `canRedrawPartially` / `tryAddDirtyFrame`，替换图层内容直接在 `display()` 里做，没有单独的 `replaceLayerImage`；提案正文已同步。后续可用缓冲区复用或 `vm_copy` 写时复制进一步省掉约 1 ms 的分配与复制，留作后续 |

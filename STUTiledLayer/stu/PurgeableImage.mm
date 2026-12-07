@@ -65,6 +65,30 @@ Failure:
   return;
 }
 
+PurgeableImage PurgeableImage::copyingPixels(const PurgeableImage& source,
+                                             FunctionRef<void(CGContext*)> drawingFunction)
+{
+  NSPurgeableData* const sourceData = source.data_;
+  if (!sourceData) return PurgeableImage{};
+  const void* const sourceBytes = sourceData.bytes;
+  if (!sourceBytes) return PurgeableImage{};
+  const UInt bytesPerRow = static_cast<UInt>(source.bytesPerRowDiv32_)*32;
+  const UInt allocationSize = sourceData.length;
+  NSPurgeableData* const data = [[NSPurgeableData alloc] initWithLength:allocationSize];
+  void* const bytes = [data mutableBytes];
+  if (!bytes) return PurgeableImage{};
+  memcpy(bytes, sourceBytes, allocationSize);
+
+  const STUCGImageFormat imageFormat = stuCGImageFormat(source.format_, source.formatOptions_);
+  const CGContextRef context = stu_createCGBitmapContext(source.size_.width, source.size_.height,
+                                                         -1, nil, imageFormat, bytes, bytesPerRow);
+  if (!context) return PurgeableImage{}; // stu_createCGBitmapContext already logs any error.
+  drawingFunction(context);
+  CGContextFlush(context);
+  CFRelease(context);
+  return PurgeableImage(data, source.size_, source.format_, source.formatOptions_, bytesPerRow);
+}
+
 void PurgeableImage::makePurgeableOnceAllCGImagesAreDestroyed() {
   if (!hasUnconsumedContentAccessBegin_) return;
   hasUnconsumedContentAccessBegin_ = false;

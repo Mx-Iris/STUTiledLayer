@@ -29,6 +29,15 @@ typedef NS_ENUM(uint8_t, STUTileSizeMode) {
 STU_EXPORT
 @interface STUTiledLayer : STULayerWithNullDefaultActions
 
+/// Draws the content of @c rect into @c context.
+///
+/// @c rect is in points, in the layer's coordinate space with the origin at the top left. The
+/// context is set up for that coordinate space and limited to @c rect: only the area inside it
+/// needs to be drawn, and drawing outside it has no effect. @c rect may cover a whole tile or
+/// only part of one, for example after @c setNeedsRedrawInRect:.
+///
+/// The block is called on several threads, possibly at the same time for different rects, so it
+/// must be thread-safe. During long drawing, check @c cancellationFlag to abandon stale work.
 @property (nonatomic, nullable) STUTileDrawingBlock drawingBlock;
 
 @property (nonatomic) STUPredefinedCGImageFormat imageFormat;
@@ -44,8 +53,13 @@ STU_EXPORT
 /// Unlike re-assigning drawingBlock, this preserves the current block.
 - (void)setNeedsRedraw;
 
-/// Invalidates only the tiles overlapping the given rect (in the layer's coordinate space)
-/// and triggers a redraw of those tiles.
+/// Redraws the content inside the given rect (in points, in the drawing block's coordinate space
+/// with the origin at the top left).
+///
+/// The rect is rounded out to whole pixels; include every area whose appearance changed, such as
+/// strokes and antialiased edges. Displayed tiles keep their cached pixels outside the rect and
+/// the drawing block is called only for the rect, unless it covers most of a tile. Other cached
+/// tiles overlapping the rect are discarded and drawn again when they are needed.
 - (void)setNeedsRedrawInRect:(CGRect)rect;
 
 /// Moves cached content from sourceRectangle by offset, redrawing uncovered or uncached tiles.

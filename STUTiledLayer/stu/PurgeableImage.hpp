@@ -79,6 +79,15 @@ public:
                  STUPredefinedCGImageFormat, STUCGImageFormatOptions,
                  FunctionRef<void(CGContext*)> drawingFunction);
 
+  /// Returns a new image with the size and format of `source` whose pixels start as a copy of
+  /// `source`, after `drawingFunction` has drawn into it. The context has an identity transform
+  /// over the whole bitmap. Returns an empty image if `source` is empty or was purged.
+  ///
+  /// The caller must keep `source` from being purged while this runs, for example through a
+  /// CGImage created from it. Safe to call from any thread while no other thread modifies `source`.
+  static PurgeableImage copyingPixels(const PurgeableImage& source,
+                                      FunctionRef<void(CGContext*)> drawingFunction);
+
   STU_INLINE
   PurgeableImage(const PurgeableImage& other)
   : data_{}

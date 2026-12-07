@@ -1,0 +1,199 @@
+import AppKit
+import STUTiledLayer
+import Testing
+
+/// Covers redrawing part of a tile: on-screen tiles keep their cached pixels outside the
+/// invalidated rectangle and only that rectangle is drawn again.
+@Suite(.serialized)
+@MainActor
+struct PartialRedrawTests {
+    private static let layerSize = CGSize(width: 512, height: 256)
+    private static let tileSize = CGSize(width: 256, height: 256)
+
+    @Test("Redrawing one cell draws only that cell")
+    func redrawingOneCellDrawsOnlyThatCell() throws {
+        let changedRectangle = CGRect(x: 96, y: 48, width: 24, height: 16)
+        let originalImage = try patternedImage(size: Self.layerSize)
+        let recorder = DrawingRecorder(image: originalImage)
+        let layer = makeLayer(size: Self.layerSize, recorder: recorder, tileSize: Self.tileSize)
+        _ = try renderedPixels(of: layer)
+
+        let updatedImage = try image(originalImage, size: Self.layerSize, filling: changedRectangle)
+        recorder.replaceImage(updatedImage)
+        layer.setNeedsRedrawIn(changedRectangle)
+        let pixels = try renderedPixels(of: layer)
+
+        #expect(recorder.drawnArea == changedRectangle.width * changedRectangle.height)
+        let referenceLayer = makeLayer(size: Self.layerSize, recorder: DrawingRecorder(image: updatedImage),
+                                       tileSize: Self.tileSize)
+        #expect(try pixels == renderedPixels(of: referenceLayer))
+    }
+
+    @Test("A partial redraw matches a complete redraw", arguments: [
+        PartialRedrawScenario(name: "whole pixels inside one tile", rectangle: CGRect(x: 96, y: 48, width: 24, height: 16)),
+        PartialRedrawScenario(name: "fractional edges", rectangle: CGRect(x: 10.5, y: 20.25, width: 30.3, height: 7.7)),
+        PartialRedrawScenario(name: "across two tiles", rectangle: CGRect(x: 240, y: 100, width: 32, height: 16)),
+        PartialRedrawScenario(name: "fractional edges at twice the scale",
+                              rectangle: CGRect(x: 33.25, y: 70.5, width: 20, height: 9.75), scale: 2),
+        PartialRedrawScenario(name: "transparent content", rectangle: CGRect(x: 96, y: 48, width: 24, height: 16),
+                              alpha: 0.5),
+    ])
+    func partialRedrawMatchesFullRedraw(_ scenario: PartialRedrawScenario) throws {
+        let originalImage = try patternedImage(size: Self.layerSize, scale: scenario.scale, alpha: scenario.alpha)
+        let recorder = DrawingRecorder(image: originalImage, imageScale: scenario.scale)
+        let layer = makeLayer(size: Self.layerSize, recorder: recorder, scale: scenario.scale, tileSize: Self.tileSize)
+        _ = try renderedPixels(of: layer)
+
+        let updatedImage = try image(originalImage, size: Self.layerSize, scale: scenario.scale,
+                                     filling: scenario.rectangle)
+        recorder.replaceImage(updatedImage)
+        layer.setNeedsRedrawIn(scenario.rectangle)
+        let pixels = try renderedPixels(of: layer)
+
+        // Only the rectangle, rounded out to whole pixels, may be drawn again.
+        let pixelRectangle = CGRect(x: floor(scenario.rectangle.minX * scenario.scale),
+                                    y: floor(scenario.rectangle.minY * scenario.scale),
+                                    width: 0, height: 0)
+        let pixelWidth = ceil(scenario.rectangle.maxX * scenario.scale) - pixelRectangle.minX
+        let pixelHeight = ceil(scenario.rectangle.maxY * scenario.scale) - pixelRectangle.minY
+        let roundedOutArea = pixelWidth * pixelHeight / (scenario.scale * scenario.scale)
+        #expect(recorder.drawnArea <= roundedOutArea + 0.001)
+        let referenceLayer = makeLayer(size: Self.layerSize,
+                                       recorder: DrawingRecorder(image: updatedImage, imageScale: scenario.scale),
+                                       scale: scenario.scale, tileSize: Self.tileSize)
+        #expect(try pixels == renderedPixels(of: referenceLayer))
+    }
+
+    @Test("Invalidating most of a tile redraws the whole tile")
+    func invalidatingMostOfATileRedrawsTheWholeTile() throws {
+        let changedRectangle = CGRect(x: 0, y: 0, width: 200, height: 200)
+        let originalImage = try patternedImage(size: Self.layerSize)
+        let recorder = DrawingRecorder(image: originalImage)
+        let layer = makeLayer(size: Self.layerSize, recorder: recorder, tileSize: Self.tileSize)
+        _ = try renderedPixels(of: layer)
+
+        let updatedImage = try image(originalImage, size: Self.layerSize, filling: changedRectangle)
+        recorder.replaceImage(updatedImage)
+        layer.setNeedsRedrawIn(changedRectangle)
+        let pixels = try renderedPixels(of: layer)
+
+        #expect(recorder.drawnArea == Self.tileSize.width * Self.tileSize.height)
+        let referenceLayer = makeLayer(size: Self.layerSize, recorder: DrawingRecorder(image: updatedImage),
+                                       tileSize: Self.tileSize)
+        #expect(try pixels == renderedPixels(of: referenceLayer))
+    }
+
+    @Test("Moving content after an invalidation does not reuse the stale pixels")
+    func invalidatingBeforeMovingDoesNotReuseStalePixels() throws {
+        let changedRectangle = CGRect(x: 96, y: 48, width: 24, height: 16)
+        let originalImage = try patternedImage(size: Self.layerSize)
+        let recorder = DrawingRecorder(image: originalImage)
+        let layer = makeLayer(size: Self.layerSize, recorder: recorder, tileSize: Self.tileSize)
+        _ = try renderedPixels(of: layer)
+
+        let editedImage = try image(originalImage, size: Self.layerSize, filling: changedRectangle)
+        recorder.replaceImage(editedImage)
+        layer.setNeedsRedrawIn(changedRectangle)
+        let sourceRectangle = CGRect(origin: .zero, size: Self.layerSize)
+        let offset = CGSize(width: 0, height: 20)
+        let movedEditedImage = try movedImage(editedImage, sourceRectangle: sourceRectangle, offset: offset,
+                                              size: Self.layerSize)
+        recorder.replaceImage(movedEditedImage)
+        layer.moveContents(in: sourceRectangle, by: offset)
+
+        let referenceLayer = makeLayer(size: Self.layerSize, recorder: DrawingRecorder(image: movedEditedImage),
+                                       tileSize: Self.tileSize)
+        #expect(try renderedPixels(of: layer) == renderedPixels(of: referenceLayer))
+    }
+
+    @Test("A tile scrolled away before its partial redraw is drawn again completely")
+    func tileLosingItsLayerDiscardsPendingRedraw() throws {
+        let changedRectangle = CGRect(x: 16, y: 10, width: 24, height: 16)
+        let scroller = try ScrolledTiledLayer()
+        _ = try scroller.renderedPixels(atOffset: 0)
+
+        let updatedImage = try image(scroller.image, size: ScrolledTiledLayer.layerSize, filling: changedRectangle)
+        scroller.recorder.replaceImage(updatedImage)
+        scroller.tiledLayer.setNeedsRedrawIn(changedRectangle)
+        _ = try scroller.renderedPixels(atOffset: 2048)
+
+        let reference = try ScrolledTiledLayer(image: updatedImage)
+        #expect(try scroller.renderedPixels(atOffset: 0) == reference.renderedPixels(atOffset: 0))
+    }
+
+    @Test("A cached tile without a layer is drawn again completely after an invalidation")
+    func offscreenCachedTileIsDiscarded() throws {
+        let changedRectangle = CGRect(x: 16, y: 10, width: 24, height: 16)
+        let scroller = try ScrolledTiledLayer()
+        _ = try scroller.renderedPixels(atOffset: 0)
+        _ = try scroller.renderedPixels(atOffset: 2048)
+
+        let updatedImage = try image(scroller.image, size: ScrolledTiledLayer.layerSize, filling: changedRectangle)
+        scroller.recorder.replaceImage(updatedImage)
+        scroller.tiledLayer.setNeedsRedrawIn(changedRectangle)
+
+        let reference = try ScrolledTiledLayer(image: updatedImage)
+        #expect(try scroller.renderedPixels(atOffset: 0) == reference.renderedPixels(atOffset: 0))
+    }
+}
+
+struct PartialRedrawScenario: Sendable, CustomTestStringConvertible {
+    let name: String
+    let rectangle: CGRect
+    var scale: CGFloat = 1
+    var alpha: CGFloat = 1
+
+    var testDescription: String { name }
+}
+
+/// A tall tiled layer inside a 128-point clipping host, scrolled by moving the host's bounds.
+@MainActor
+private final class ScrolledTiledLayer {
+    static let layerSize = CGSize(width: 128, height: 4096)
+
+    let image: CGImage
+    let recorder: DrawingRecorder
+    let tiledLayer: STUTiledLayer
+    private let hostLayer = CALayer()
+
+    init(image: CGImage? = nil) throws {
+        self.image = try image ?? patternedImage(size: Self.layerSize)
+        recorder = DrawingRecorder(image: self.image)
+        tiledLayer = makeLayer(size: Self.layerSize, recorder: recorder)
+        tiledLayer.frame = CGRect(origin: .zero, size: Self.layerSize)
+        hostLayer.masksToBounds = true
+        hostLayer.bounds = CGRect(x: 0, y: 0, width: 128, height: 128)
+        hostLayer.addSublayer(tiledLayer)
+    }
+
+    func renderedPixels(atOffset offset: CGFloat) throws -> Data {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        hostLayer.bounds.origin.y = offset
+        CATransaction.commit()
+        tiledLayer.layoutIfNeeded()
+        tiledLayer.display()
+        let context = try bitmapContext(size: hostLayer.bounds.size)
+        context.translateBy(x: 0, y: -offset)
+        hostLayer.render(in: context)
+        let bytes = try #require(context.data)
+        let pixels = Data(bytes: bytes, count: context.bytesPerRow * context.height)
+        // Guards against comparing two blank renderings, which would pass for the wrong reason.
+        try #require(pixels.contains { $0 != 0 }, "The host must show tiled content at offset \(offset).")
+        return pixels
+    }
+}
+
+/// Returns `image` with `rectangle` (in points, upper-left origin) filled with an opaque color.
+private func image(_ image: CGImage, size: CGSize, scale: CGFloat = 1, filling rectangle: CGRect) throws -> CGImage {
+    let context = try bitmapContext(size: CGSize(width: size.width * scale, height: size.height * scale))
+    context.scaleBy(x: scale, y: scale)
+    context.translateBy(x: 0, y: size.height)
+    context.scaleBy(x: 1, y: -1)
+    context.setBlendMode(.copy)
+    drawUprightImage(image, in: context, scale: scale)
+    context.setBlendMode(.normal)
+    context.setFillColor(red: 0, green: 0.8, blue: 0.9, alpha: 1)
+    context.fill(rectangle)
+    return try #require(context.makeImage())
+}

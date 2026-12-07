@@ -37,7 +37,15 @@ Note: the repo is currently private, so SPM cannot fetch the binary artifact ano
 The `STUTiledLayerTests` target and shared scheme run macOS unit tests through the
 public layer and drawing-block interfaces, without launching the example app.
 Tests compare rendered pixels with a full redraw and verify the drawing area
-needed after moving cached content. Use an isolated DerivedData directory.
+needed after moving cached content. They also host tiled layers in AppKit view
+and layer hierarchies (flipped and unflipped views, `NSScrollView`, clipping
+containers) to check which tiles become visible and in which order. Use an
+isolated DerivedData directory. Xcode 27.2 rejects the 10.15 macOS deployment
+target when testing; run the tests with Xcode 26 (`DEVELOPER_DIR`) until the
+deployment target is raised.
+
+AppKit visible-region tracking and the macOS memory pressure monitor are
+described in `docs/internal/appkit-visible-bounds-tracking.md`.
 
 ## Architecture
 

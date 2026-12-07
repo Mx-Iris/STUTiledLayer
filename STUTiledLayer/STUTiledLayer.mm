@@ -207,6 +207,9 @@ public:
     }
 
 #if TARGET_OS_OSX
+    // Flipping the layer geometry under an unflipped host view gives the layer an upper-left
+    // origin. Core Animation applies the flag when converting into this layer, so the visible
+    // bounds computed below are already in that coordinate system and need no extra flip.
     {
       const bool hostViewFlipped = visibleBoundsObserver_.isHostViewFlipped();
       if (isHostViewFlipped_ != hostViewFlipped) {
@@ -692,16 +695,6 @@ private:
                                       sign_cast(maxValue<SInt>)));
     bounds.x.end = bounds.x.start + width;
     bounds.y.end = bounds.y.start + height;
-
-#if TARGET_OS_OSX
-    if (!isHostViewFlipped_) {
-      // Convert from LLO (AppKit unflipped) to ULO (internal coordinate system).
-      const SInt flippedYStart = size_.height - bounds.y.end;
-      const SInt flippedYEnd = size_.height - bounds.y.start;
-      bounds.y.start = flippedYStart;
-      bounds.y.end = flippedYEnd;
-    }
-#endif
 
     const Point<SInt> newCenter{bounds.x.start + width/2, bounds.y.start + height/2};
     const Point<SInt> oldCenter{visibleBounds_.x.start + visibleBounds_.width()/2,

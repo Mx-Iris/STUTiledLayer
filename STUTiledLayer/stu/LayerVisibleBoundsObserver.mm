@@ -16,10 +16,13 @@ using namespace stu_label;
 }
 @end
 
+// Every property that changes how a superlayer maps its bounds into the observed layer.
 #define FOR_ALL_OBSERVED_NON_SUBLAYER_PROPERTIES(f) \
   f(@"masksToBounds", NSKeyValueObservingOptionNew) \
   f(@"bounds", 0) \
-  f(@"bounds", 0) \
+  f(@"position", 0) \
+  f(@"sublayerTransform", 0) \
+  f(@"geometryFlipped", 0) \
   f(@"zPosition", 0) \
   f(@"anchorPoint", 0) \
   f(@"anchorPointZ", 0) \
@@ -131,16 +134,18 @@ void LayerVisibleBoundsObserver::addMissingSuperlayerObservers() {
     superlayers_.append(SuperlayerRef{layer, OutIsUIScrollViewLayer{isUIScrollViewLayer}});
     if (isUIScrollViewLayer && layer.masksToBounds) {
       rootSuperlayerIsScrollViewLayer_ = true;
-      return;
+      break;
     }
     sublayer = layer;
   } while ((layer = sublayer.superlayer));
-  // Update host view flip state.
 #if TARGET_OS_OSX
-  isHostViewFlipped_ = true; // Default if no view found
-  for (SuperlayerRef& sl : superlayers_.reversed()) {
-    if (!sl.isViewLayer()) continue;
-    isHostViewFlipped_ = static_cast<NSView*>(sl.layer().unretained.delegate).isFlipped;
+  // The nearest view-backed superlayer decides how the coordinate space around the layer is
+  // oriented. superlayers_ is ordered from the direct superlayer to the root.
+  isHostViewFlipped_ = true; // UIKit convention when no view hosts the layer.
+  for (const SuperlayerRef& superlayerReference : superlayers_) {
+    if (!superlayerReference.isViewLayer()) continue;
+    isHostViewFlipped_ =
+      static_cast<NSView*>(superlayerReference.layer().unretained.delegate).isFlipped;
     break;
   }
 #endif
@@ -238,7 +243,7 @@ CGRect LayerVisibleBoundsObserver::calculateVisibleBounds() {
   for (const SuperlayerRef& sl : superlayers_[{0, $ - 1}].reversed()) {
     if (!sl.masksToBounds()) continue;
     CALayer* __unsafe_unretained layer = sl.layer().unretained;
-    convertRectAndAccumulateAreaScale(bounds, superlayer, layer_, &areaScale_);
+    bounds = convertRectAndAccumulateAreaScale(bounds, superlayer, layer, &areaScale_);
     bounds = CGRectIntersection(bounds, layer.bounds);
     superlayer = layer;
   }

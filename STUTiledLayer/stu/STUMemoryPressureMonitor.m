@@ -9,6 +9,10 @@
 NSNotificationName const STUDidReceiveMemoryPressureNotification =
     @"STUDidReceiveMemoryPressureNotification";
 
+/// GCD cancels a source once its last external reference is released, so the source must stay
+/// strongly referenced for as long as memory pressure events should be delivered.
+static dispatch_source_t memoryPressureSource;
+
 @implementation STUMemoryPressureMonitor
 
 + (void)startIfNeeded {
@@ -25,8 +29,13 @@ NSNotificationName const STUDidReceiveMemoryPressureNotification =
                               object:nil];
         });
         dispatch_activate(source);
-        // Source lives forever — intentionally no cancel/release.
+        // The source lives for the rest of the process and is never cancelled.
+        memoryPressureSource = source;
     });
+}
+
++ (BOOL)isMonitoring {
+    return memoryPressureSource != nil && dispatch_source_testcancel(memoryPressureSource) == 0;
 }
 
 @end

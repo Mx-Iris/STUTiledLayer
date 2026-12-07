@@ -1,5 +1,7 @@
 # AppKit Compatibility Fixes for STUTiledLayer
 
+> Companion implementation note: [AppKit visible bounds tracking](../../internal/appkit-visible-bounds-tracking.md) — sections 3a and 3c, and the memory pressure monitor, were implemented differently; see its "与设计的差异" section.
+
 ## Background
 
 STUTiledLayer was extracted from STULabel, which only supported UIKit. The project has been adapted for multi-platform (iOS, macOS, visionOS) with type aliases and platform abstractions, but several AppKit-specific behaviors remain unhandled. This spec addresses all identified issues.

@@ -11,6 +11,8 @@ FOUNDATION_EXTERN NSNotificationName const STUDidReceiveMemoryPressureNotificati
 /// Call +startIfNeeded once; the monitor lives for the process lifetime.
 @interface STUMemoryPressureMonitor : NSObject
 + (void)startIfNeeded;
+/// Whether the memory pressure source is still registered with GCD.
++ (BOOL)isMonitoring;
 @end
 
 #endif

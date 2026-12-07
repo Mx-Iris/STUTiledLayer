@@ -8,7 +8,7 @@
 - **所属愿景**: 无
 - **关联提案**: [搬移内容时复用 tile 缓存](2026-09-21-cached-content-translation.md)（同样改动缓存复用路径）
 - **实现分支 / PR**: `feature/rendering-performance`（本地，未推送）
-- **配套文档**: 待定 —— 落地时判断是否需要实现说明
+- **配套文档**: 待定 —— 落地时判断是否需要实现说明（目前的判断：调用方契约已写进头文件与 README；维护者要知道的取舍都在本提案的决策日志里，暂不另写实现说明）
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -195,6 +195,7 @@ public:
 - `display()` 经 `renderDisplayTile` 在工作线程上绘制：带待重画区域的瓦片先试 `renderDirtyFrame`，失败再整块 `render`。完成后在主线程上，带待重画区域的瓦片清空待重画区域、`clearLayerImage()`，再 `setLayerImage()`。
 - `invalidateRect` 的取整：`start = floor(x * scale)`，`end = ceil(x * scale)`，再夹到层像素范围；整块失效路径沿用同一结果。
 - `removeTileLayer(tile)`：瓦片有待重画区域时先 `tile.image_ = PurgeableImage()` 并清空待重画区域，保证没有图层的瓦片不带过期像素。
+- `layout()`：`invalidateRect` 记下有瓦片被标成待重画时（`mayHaveDirtyTilesOutsideTheVisibleArea_`），确定新的可见瓦片后遍历保留图层的区域，把仍带待重画区域但已不可见的瓦片整块失效。这样即使失效发生在滚动之后、布局之前（`visibleBounds_` 还是旧的），可视区外的图层也不会继续显示旧像素。
 - `moveContents`：`tile->tempCGImage_ = tile->hasDirtyFrame() ? nullptr : tile->image_.createCGImage();` 带待重画区域的瓦片视为缺失来源，其目标区域重新绘制；结束时被回收的瓦片清空待重画区域。
 - `resizeTiles`：复用判断改为 `tile && !tile->hasDirtyFrame() && tile->tryMakeNonPurgeableUntilNextCGImageIsCreated()`。
 
@@ -270,7 +271,7 @@ Point<SInt> prerenderDirection_;  // sign of the last nonzero visible-bounds cen
    - 证据：`DEVELOPER_DIR=/Applications/Xcode-26.6.0.app/Contents/Developer queued-build Scripts/run-benchmark.sh /Volumes/DerivedData/Agents.noindex/claude/DerivedData/STUTiledLayer-Benchmark` → 退出码 0。确定性指标与基线一致：自动模式改一格 `redrawn area per edit 295.7 cells`，小模式轻内容 5000 点每秒 `drawn synchronously 13.1 screens (1281 calls)`。计时偏慢约两成（如自动模式轻内容改一格 `median 4.55 ms`、重内容 `median 14.54 ms`），运行开始时 1 分钟负载为 47。这次编出的程序另存为 `TiledLayerBenchmark-Baseline`，后续步骤与它前后紧挨着运行比较
 2. **瓦片内局部重绘（已完成）** —— 改动地图：`PurgeableImage`（`copyingPixels`）、`Tile` 待重画区域、`invalidateRect`、`layout` / `display`、`removeTileLayer` / `moveContents` / `resizeTiles`、`STUTiledLayer.h`、`README.md`、测试支持与 `PartialRedrawTests`
    - 依赖：步骤 1
-   - 行为：`redrawingOneCellDrawsOnlyThatCell`；`partialRedrawMatchesFullRedraw`（整像素、半像素、跨瓦片、透明内容）；`invalidatingMostOfATileRedrawsTheWholeTile`；`invalidatingBeforeMovingDoesNotReuseStalePixels`；`tileLosingItsLayerDiscardsPendingRedraw`；`offscreenCachedTileIsDiscarded`；`resizingTilesAfterAnInvalidationDoesNotReuseStalePixels`；`memoryPressureDiscardsPendingRedrawOfHiddenTiles`（这两条由第 1 轮自审补上）；`redrawingTwoCellsBeforeDisplayDrawsOnlyThoseCells`；`invalidatedTileOutsideTheVisibleAreaIsCleared`（这两条由第 2 轮自审补上）
+   - 行为：`redrawingOneCellDrawsOnlyThatCell`；`partialRedrawMatchesFullRedraw`（整像素、半像素、跨瓦片、透明内容）；`invalidatingMostOfATileRedrawsTheWholeTile`；`invalidatingBeforeMovingDoesNotReuseStalePixels`；`tileLosingItsLayerDiscardsPendingRedraw`；`offscreenCachedTileIsDiscarded`；`resizingTilesAfterAnInvalidationDoesNotReuseStalePixels`；`memoryPressureDiscardsPendingRedrawOfHiddenTiles`（这两条由第 1 轮自审补上）；`redrawingTwoCellsBeforeDisplayDrawsOnlyThoseCells`；`invalidatedTileOutsideTheVisibleAreaIsCleared`（这两条由第 2 轮自审补上）；`invalidatingBeforeTheLayoutOfAScrollClearsTilesThatLeftTheView`（第 3 轮自审补上）
    - 验收：`queued-build swift-xcode-build test …` 全部通过；基准中自动模式「改一格」轻、重内容中位数都 ≤ 2 ms，平均每次重画 ≤ 4 格
    - 证据：先写的 `redrawingOneCellDrawsOnlyThatCell` 与 `partialRedrawMatchesFullRedraw` 在改动前失败（`drawnArea → 65536.0`，即整块 256×256 瓦片）；改动后 `DEVELOPER_DIR=…Xcode-26.6.0… queued-build swift-xcode-build test --scheme STUTiledLayerTests …` → 退出码 0，`tests: 22 passed, 0 failed`。基准（`Scripts/run-benchmark.sh … modes=automatic` 与基线程序前后运行，1 分钟负载约 7）：重画面积从 `295.7 cells` 降到 `1.0 cells`；轻内容中位数 4.41 → 1.61 ms，重内容 14.81 → 2.55 ms。重内容那次排在同一进程的首帧与滚动之后；单独运行 `workloads=heavy` / `light` 各两次为 1.21、1.54 ms 与 1.37、1.36 ms，均 ≤ 2 ms
 3. **分条并行绘制（暂停：实测变慢，待用户决定）** —— 改动地图：`PurgeableImage`（分配构造与 `drawRows`）、`Tile::renderRows`、`display`、`BandedRenderingTests`
@@ -282,11 +283,11 @@ Point<SInt> prerenderDirection_;  // sign of the last nonzero visible-bounds cen
    - 依赖：步骤 1
    - 行为：`severalPrerenderTasksRunConcurrentlyWhileScrollingVertically`；`prerenderingContinuesAfterScrollingStopsUntilTheSectorIsComplete`（含「补完后停止、不越界」的断言）；`displayAwaitsEveryVisiblePrerenderTask`；`invalidationDoesNotRestartPrerendering`；`resizingTilesDoesNotRestartPrerendering`；`memoryPressureStopsPrerendering`（后三条由第 1 轮自审补上）
    - 验收：测试全部通过；基准中小模式轻内容 5000 点每秒的同步绘制 ≤ 3 屏（基线 13.1），中模式重内容 15000 点每秒超过 8.3 ms 的帧 ≤ 10 / 360（基线 81）；自动模式各项不劣于基线
-   - 证据：先写的三个调度测试（`severalPrerenderTasks…`、`prerenderingContinues…`、`displayAwaits…`）在改动前全部超时失败（旧调度在首次显示后不再预渲染）；改动后 `queued-build swift-xcode-build test …` → 退出码 0，`tests: 25 passed, 0 failed`，连跑三遍结果相同。完整基准与基线程序前后运行（1 分钟负载约 8）：小模式轻内容 5000 点每秒同步绘制 13.1 → 1.0 屏，超过 8.3 ms 的帧 11 → 0；中模式重内容 15000 点每秒超时帧 25 → 0、同步绘制 42.9 → 0.4 屏；全部模式、全部速度都没有超过 8.3 ms 的帧；自动模式滚动不变（同步绘制 0 屏）。同一次运行中首帧变慢（自动模式重内容 22.8 → 49.0 ms），原因是首帧测量连续创建图层，上一个图层开始的后台预渲染与下一个图层的首帧争用 CoreText；基准改为每次首帧前先等 0.5 秒后，用同一份基准代码链接两个框架交替运行三轮，首帧中位数（轻·自动、轻·大、重·自动、重·大）新版 8.06 / 5.62 / 28.42 / 32.58 ms，基线 11.92 / 5.22 / 33.64 / 34.93 ms，没有稳定差异
+   - 证据：先写的三个调度测试（`severalPrerenderTasks…`、`prerenderingContinues…`、`displayAwaits…`）在改动前全部超时失败（旧调度在首次显示后不再预渲染）；改动后 `queued-build swift-xcode-build test …` → 退出码 0，当时 `tests: 25 passed, 0 failed`，连跑三遍结果相同（自审之后的最终结果见检查点 C1）。完整基准与基线程序前后运行（1 分钟负载约 8）：小模式轻内容 5000 点每秒同步绘制 13.1 → 1.0 屏，超过 8.3 ms 的帧 11 → 0；中模式重内容 15000 点每秒超时帧 25 → 0、同步绘制 42.9 → 0.4 屏；全部模式、全部速度都没有超过 8.3 ms 的帧；自动模式滚动不变（同步绘制 0 屏）。同一次运行中首帧变慢（自动模式重内容 22.8 → 49.0 ms），原因是首帧测量连续创建图层，上一个图层开始的后台预渲染与下一个图层的首帧争用 CoreText；基准改为每次首帧前先等 0.5 秒后，用同一份基准代码链接两个框架交替运行三轮，首帧中位数（轻·自动、轻·大、重·自动、重·大）新版 8.06 / 5.62 / 28.42 / 32.58 ms，基线 11.92 / 5.22 / 33.64 / 34.93 ms，没有稳定差异
 
 C1. **检查点：已实现的优化合起来没有回归（已完成）** —— 依赖：步骤 2、4（步骤 3 暂停）
    - 验收：完整测试通过；iOS 模拟器版框架编译通过；完整基准跑一遍，与基线逐项对比，除上述改进项外其余项不劣于基线（超出噪声的差异逐条说明）
-   - 证据：完整测试连跑三遍均 `tests: 25 passed, 0 failed`；`queued-build swift-xcode-build build --scheme STUTiledLayer --platform ios-simulator …` → `BUILD SUCCEEDED`。完整基准逐项对比见步骤 2、4 的证据；唯一超出噪声的差异是首帧在「上一图层的预渲染仍在进行」时变慢，单独测量时消失，原因与取舍见决策日志。步骤 3 未实现，不在本检查点内
+   - 证据：以最终代码（三轮自审修复之后）为准：完整测试连跑两遍均 `tests: 33 passed, 0 failed`；`queued-build swift-xcode-build build --scheme STUTiledLayer --platform ios-simulator …` → `BUILD SUCCEEDED`。完整基准与基线程序（同一份基准代码链接改动前的框架）前后运行，1 分钟负载 8 到 11：改一格在所有模式下都只重画 `1.0 cells`（基线 12.4 到 295.7），自动模式轻内容 4.27 → 1.78 ms、重内容 15.62 → 1.70 ms；中模式重内容 15000 点每秒超过 8.3 ms 的帧 111 → 0；小模式轻内容 5000 点每秒同步绘制 13.1 → 1.0 屏；自动模式滚动仍无同步绘制。首帧有升有降，对小、中模式重内容再交替运行两轮（负载 11 到 15），新版 78.4 / 51.6 与 40.8 / 47.7 ms，基线 55.3 / 56.8 与 48.0 / 40.5 ms，没有一致方向，判为噪声。步骤 3 未实现，不在本检查点内
 
 ## 决策日志
 
@@ -308,3 +309,5 @@ C1. **检查点：已实现的优化合起来没有回归（已完成）** —�
 | 2026-12-07 | 基准的首帧测量互相隔离 | 连续创建图层时，上一个图层留下的后台预渲染会拖慢下一个图层的首帧（自动模式重内容 22.8 → 49.0 ms），这测的是两次显示的重叠而不是首帧本身；改为每次首帧前先等 0.5 秒 |
 | 2026-12-07 | 第 1 轮自审 | 8 条发现。修复两条本分支引入的问题并各补复现测试：内容失效后立即重启预渲染，下一次失效要等这些任务（`invalidationDoesNotRestartPrerendering`，修前失败：失效后多启动 4 个任务）；内存回收后续排立刻重新占用内存（`memoryPressureStopsPrerendering`，修前失败：回收后又启动 32 个）。横向排查同类时又发现瓦片重排后同样会重启预渲染，拖动改窗口宽度时每帧都要等待（`resizingTilesDoesNotRestartPrerendering`，修前失败：重排后又启动 32 个）。三处都改为清空记住的滚动方向。补上 `resizeTiles` 与内存回收两条局部重绘路径的守护测试；修正提案的行为名、成员名、首次显示预渲染的范围描述，同步 `CLAUDE.md` 与网页版 |
 | 2026-12-07 | 第 2 轮自审 | 4 条新发现，第 1 轮的 8 条复核为已修好或拒绝成立。修复一条：可视区外仍保留图层的瓦片被局部失效后会继续显示旧像素，截图或动画滚动时可能露出；改为只对与可见区域相交的瓦片做局部重绘，回归测试 `invalidatedTileOutsideTheVisibleAreaIsCleared`（修前失败）。判断可见用 `visibleBounds_`，并以 `redrawingTwoCellsBeforeDisplayDrawsOnlyThoseCells` 守住同一帧连改两格仍是局部重绘。同步 `CLAUDE.md` 的测试说明与行数，证据里的测试总数在收尾时更新。位图分配失败时续排会反复重试同一块瓦片：无法在测试里构造，判为不修，记入 `docs/review-decisions.md` |
+| 2026-12-07 | 第 3 轮自审 | 5 条新发现；复核第 2 轮时，「可视区外的瓦片不再显示旧像素」判为没修好：宿主已经滚动、还没重新布局时就局部失效，刚滚出可视区的瓦片仍会被标成待重画。已修：`layout()` 确定新的可见瓦片后，把保留图层区域里仍带待重画区域、但已不可见的瓦片整块失效（只在确实有过局部失效时检查）；回归测试 `invalidatingBeforeTheLayoutOfAScrollClearsTilesThatLeftTheView`，修前失败。头文件改为说明同一块瓦片的多处失效会合并成一个包住它们的矩形。证据按最终代码更新，网页版重新生成。标题仍写 Draft（项目约定落地时编号）。第 3 轮的修复没有经过第 4 轮复审，按规范第 3 轮后结束 |
+| 2026-12-07 | 实现完成，待用户看过后收尾 | 步骤 1、2、4 与检查点完成，步骤 3 暂停待定。文档判断：头文件、README、`CLAUDE.md` 已同步；新增 `docs/review-decisions.md`；暂不另写实现说明；没有引入需要登记的新术语 |

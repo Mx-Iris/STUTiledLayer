@@ -198,6 +198,24 @@ struct PartialRedrawTests {
         #expect(tileLayers.allSatisfy { $0.contents == nil })
     }
 
+    @Test("A tile scrolled out of view before the next layout does not keep its stale pixels")
+    func invalidatingBeforeTheLayoutOfAScrollClearsTilesThatLeftTheView() throws {
+        let changedRectangle = CGRect(x: 16, y: 10, width: 24, height: 16)
+        let scroller = try ScrolledTiledLayer()
+        _ = try scroller.renderedPixels(atOffset: 0)
+
+        // The host has scrolled, but the tiled layer has not been laid out since.
+        scroller.moveHost(toOffset: 128)
+        scroller.recorder.replaceImage(try image(scroller.image, size: ScrolledTiledLayer.layerSize,
+                                                 filling: changedRectangle))
+        scroller.tiledLayer.setNeedsRedrawIn(changedRectangle)
+        _ = try scroller.renderedPixels(atOffset: 128)
+
+        let changedPoint = CGPoint(x: changedRectangle.midX, y: changedRectangle.midY)
+        let tileLayers = (scroller.tiledLayer.sublayers ?? []).filter { $0.frame.contains(changedPoint) }
+        #expect(tileLayers.allSatisfy { $0.contents == nil })
+    }
+
     @Test("A cached tile without a layer is drawn again completely after an invalidation")
     func offscreenCachedTileIsDiscarded() throws {
         let changedRectangle = CGRect(x: 16, y: 10, width: 24, height: 16)
@@ -243,11 +261,16 @@ private final class ScrolledTiledLayer {
         hostLayer.addSublayer(tiledLayer)
     }
 
-    func renderedPixels(atOffset offset: CGFloat) throws -> Data {
+    /// Scrolls the host without laying out the tiled layer.
+    func moveHost(toOffset offset: CGFloat) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         hostLayer.bounds.origin.y = offset
         CATransaction.commit()
+    }
+
+    func renderedPixels(atOffset offset: CGFloat) throws -> Data {
+        moveHost(toOffset: offset)
         tiledLayer.layoutIfNeeded()
         tiledLayer.display()
         let context = try bitmapContext(size: hostLayer.bounds.size)

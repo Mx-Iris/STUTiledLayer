@@ -282,6 +282,16 @@ public:
         }
       });
     }
+    if (mayHaveDirtyTilesOutsideTheVisibleArea_) {
+      mayHaveDirtyTilesOutsideTheVisibleArea_ = false;
+      // visibleBounds_ may have been out of date when the tile was invalidated, for example after a
+      // scroll that was not laid out yet. A tile that is not visible now keeps showing its layer,
+      // so discard it instead of leaving stale pixels in place.
+      forEachTileIn(keepLayerTileRect_.intersection(tileRect_), [&](Point<SInt> location, Tile*& tile) {
+        if (!tile || !tile->hasDirtyFrame() || visibleTileRect.contains(location)) return;
+        tile->invalidate();
+      });
+    }
     removeSpareLayersFromSuperLayer();
     if (prerenderTileRect_ != prerenderTileRect) {
       prerenderTileRect_ = prerenderTileRect;
@@ -520,6 +530,7 @@ public:
       if (tile->canRedrawPartially() && tile->frame().overlaps(visibleBounds_)
           && tile->tryAddDirtyFrame(clampedPixelRect))
       {
+        mayHaveDirtyTilesOutsideTheVisibleArea_ = true;
         return;
       }
       clearPrerenderTilePointer(*tile);
@@ -1700,6 +1711,9 @@ private:
 
   bool needsLayout_;
   bool isDisplaying_;
+  /// Set when invalidateRect leaves a tile partly stale; layout() then checks that such tiles are
+  /// still visible.
+  bool mayHaveDirtyTilesOutsideTheVisibleArea_;
   bool needsDisplay_ : 1;
   bool sizeChanged_ : 1;
   bool contentsScaleChanged_ : 1;

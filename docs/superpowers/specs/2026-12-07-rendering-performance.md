@@ -1,6 +1,6 @@
 # Draft - 瓦片内局部重绘、分条并行绘制与预渲染调度
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-07
 - **最后更新**: 2026-12-07
@@ -260,11 +260,11 @@ Point<SInt> prerenderDirection_;  // sign of the last nonzero visible-bounds cen
 
 ## 落地步骤
 
-1. **基准进仓库** —— 改动地图：`Benchmarks/TiledLayerBenchmark.swift`、`Scripts/run-benchmark.sh`、`CLAUDE.md`、`docs/README.md`、本提案
+1. **基准进仓库（已完成）** —— 改动地图：`Benchmarks/TiledLayerBenchmark.swift`、`Scripts/run-benchmark.sh`、`CLAUDE.md`、`docs/README.md`、本提案
    - 依赖：无
    - 行为：`runBenchmarkScriptPrintsAllModesAndScenarios`；`benchmarkDrainsTheMainRunLoopBetweenFrames`
    - 验收：`DEVELOPER_DIR=… queued-build Scripts/run-benchmark.sh <产物目录>` → 退出码 0，输出轻、重两种负载下四种模式的首帧、三种滚动速度、改一格三项，数值与「前期调研」的基线同一量级
-   - 证据：（实现时填）
+   - 证据：`DEVELOPER_DIR=/Applications/Xcode-26.6.0.app/Contents/Developer queued-build Scripts/run-benchmark.sh /Volumes/DerivedData/Agents.noindex/claude/DerivedData/STUTiledLayer-Benchmark` → 退出码 0。确定性指标与基线一致：自动模式改一格 `redrawn area per edit 295.7 cells`，小模式轻内容 5000 点每秒 `drawn synchronously 13.1 screens (1281 calls)`。计时偏慢约两成（如自动模式轻内容改一格 `median 4.55 ms`、重内容 `median 14.54 ms`），运行开始时 1 分钟负载为 47。这次编出的程序另存为 `TiledLayerBenchmark-Baseline`，后续步骤与它前后紧挨着运行比较
 2. **瓦片内局部重绘** —— 改动地图：`PurgeableImage`（`copyingPixels`）、`Tile` 待重画区域、`invalidateRect`、`layout` / `display`、`removeTileLayer` / `moveContents` / `resizeTiles`、`STUTiledLayer.h`、`README.md`、测试支持与 `PartialRedrawTests`
    - 依赖：步骤 1
    - 行为：`redrawingOneCellDrawsOnlyThatCell`；`partialRedrawMatchesFullRedraw`（整像素、半像素、跨瓦片、透明内容）；`invalidatingMostOfATileRedrawsTheWholeTile`；`invalidatingBeforeMovingDoesNotReuseStalePixels`；`tileLosingItsLayerDiscardsPendingRedraw`；`offscreenCachedTilesAreStillDiscarded`
@@ -295,3 +295,4 @@ C1. **检查点：三项优化合起来没有回归** —— 依赖：步骤 2�
 | 2026-12-07 | 澄清提问 | 没有答案不同就要推翻方案的问题，未提问；采用的假设写进简报，用户可以推翻 |
 | 2026-12-07 | Accepted | 用户批准，开始实现 |
 | 2026-12-07 | 实现方式 | 在当前会话实现，照提案逐步跑验收并写证据；功能分支与 main 都只留在本地、不推送，因为 main 上已有两个用户决定暂不推送的提交 |
+| 2026-12-07 | 基准比较方式 | 计时受机器负载影响明显（同一基准在负载 47 时慢约两成），后续验收让改动前编出的基线程序与新程序前后紧挨着运行再比较；重画面积与调用次数不受负载影响 |

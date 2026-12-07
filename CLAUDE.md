@@ -47,6 +47,18 @@ deployment target is raised.
 AppKit visible-region tracking and the macOS memory pressure monitor are
 described in `docs/internal/appkit-visible-bounds-tracking.md`.
 
+### Performance benchmark
+
+`Benchmarks/TiledLayerBenchmark.swift` measures first display, scrolling at 120
+frames per second and single-cell edits for every tile size mode, with a light
+and a heavy spreadsheet-like workload. Run it with
+`Scripts/run-benchmark.sh <derived-data-path> [modes=automatic,medium] [workloads=heavy]`;
+it builds the Release framework into the given derived data path, compiles the
+benchmark against it and prints main-thread timings, how much was drawn
+synchronously versus prerendered, and the memory footprint. Timings depend on
+machine load, so compare runs made back to back on the same machine; the drawn
+area and call counts are deterministic.
+
 ## Architecture
 
 ### Core implementation: `STUTiledLayer/STUTiledLayer.mm` (~1350 lines, Objective-C++)

@@ -5,3 +5,4 @@ xcuserdata
 
 # xcframework build artifact
 build/
+.swiftpm

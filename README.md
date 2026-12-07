@@ -14,6 +14,7 @@ STUTiledLayer is derived from [STULabel](https://github.com/stephan-tolksdorf/ST
 - **Larger tiles** than `CATiledLayer`, with configurable tile sizing.
 - **Cancellable drawing** — the drawing block receives an `STUCancellationFlag` so stale, off-screen work can bail out early.
 - **Configurable pixel format** for tile bitmaps via `imageFormat`.
+- **Cached content movement** reuses existing pixels when a rectangular region moves.
 
 ## Requirements
 
@@ -89,10 +90,65 @@ tiledLayer.customTileSize = CGSize(width: 512, height: 512) // each dimension cl
 
 ```swift
 tiledLayer.setNeedsRedraw()                  // invalidate every tile and redraw
-tiledLayer.setNeedsRedraw(in: dirtyRect)     // invalidate only tiles overlapping a rect
+tiledLayer.setNeedsRedrawIn(dirtyRectangle)  // invalidate only tiles overlapping a rect
 ```
 
+### Moving cached content
+
+The source checkout adds a generic content movement API. It is not included in the
+1.1.1 binary release referenced by `Package.swift` yet.
+
+```swift
+let sourceRectangle = tiledLayer.bounds
+let contentOffset = CGSize(width: 0, height: 20)
+
+// Update the data read by the existing drawing block, then resize if necessary.
+tiledLayer.bounds.size.height += contentOffset.height
+tiledLayer.moveContents(in: sourceRectangle, by: contentOffset)
+```
+
+This moves **cached pixels**; the drawing block remains responsible for drawing
+the updated content. Keep the same drawing block assigned, and make the data
+update, bounds change, and move before the next layout/display cycle. Drawing
+data must support concurrent access by the drawing block; an immutable snapshot
+per draw is one option.
+
+- Both arguments use points in the drawing block's coordinate space, whose
+  origin is at the top left on every platform, including AppKit.
+- Content outside the source and destination must remain unchanged. Report any
+  additional edits with `setNeedsRedrawIn(_:)` **after** moving the cache.
+- The vacated source area, boundary tiles, and missing or purged source images
+  are redrawn on demand. Overlapping source and destination rectangles are supported.
+- Whole matching tile images share their existing backing store. Other moves
+  aligned to physical pixels assemble new tile images from the old ones without
+  calling the drawing block for fully covered tiles. Fractional-pixel moves
+  invalidate affected tiles; a rendering-scale change invalidates old-resolution images.
+- Pending pre-render tasks are cancelled and awaited before reusing cached data.
+  Call this method on the main thread, outside the drawing block. A drawing block
+  that performs expensive work should respond to its cancellation flag.
+- Empty rectangles and zero offsets do nothing. Nonfinite coordinates invalidate
+  the cache conservatively.
+
+The library only handles rectangles, offsets, and pixels. Document structure,
+row/column insertion, frozen panes, and semantic invalidation belong in the host
+project's tiled view.
+
 See the [`Example`](Example) app for runnable demos (text, fractal, grid, redraw, tile-size, and a side-by-side comparison against `CATiledLayer`).
+
+## Tests
+
+The `STUTiledLayerTests` scheme runs unit tests on macOS 14 or later without
+launching the example app. It compares cached moves against full redraws and
+measures the area requested from the public drawing block. The framework's
+deployment targets are unchanged.
+
+```bash
+xcodebuild test -project STUTiledLayer.xcodeproj -scheme STUTiledLayerTests \
+  -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath /tmp/codex/DerivedData/STUTiledLayer CODE_SIGNING_ALLOWED=NO
+```
+
+See the [documentation index](docs/README.md) for design and implementation records.
 
 ## Building the xcframework
 

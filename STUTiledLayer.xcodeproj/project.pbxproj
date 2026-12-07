@@ -8,10 +8,18 @@
 
 /* Begin PBXBuildFile section */
 		413FC533A7A66E5E17D873ED /* STUTiledLayer.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E95F0C762D8BC6C500C3A78F /* STUTiledLayer.framework */; };
+		EA210001000000000000000C /* STUTiledLayer.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E95F0C762D8BC6C500C3A78F /* STUTiledLayer.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
 		36E488052CF82B58B40FEFF9 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E95F0C6D2D8BC6C500C3A78F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E95F0C752D8BC6C500C3A78F;
+			remoteInfo = STUTiledLayer;
+		};
+		EA210001000000000000000A /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = E95F0C6D2D8BC6C500C3A78F /* Project object */;
 			proxyType = 1;
@@ -23,6 +31,7 @@
 /* Begin PBXFileReference section */
 		A1B2C3D4E5F60718A1B2C3D4 /* Example.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Example.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E95F0C762D8BC6C500C3A78F /* STUTiledLayer.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = STUTiledLayer.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		EA2100010000000000000001 /* STUTiledLayerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = STUTiledLayerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -35,9 +44,7 @@
 				Config.xcconfig,
 			);
 			platformFiltersByRelativePath = {
-				"stu/STUMemoryPressureMonitor.m" = (
-					macos,
-				);
+				stu/STUMemoryPressureMonitor.m = (macos, );
 			};
 			publicHeaders = (
 				STUCancellationFlag.h,
@@ -64,6 +71,11 @@
 			path = STUTiledLayer;
 			sourceTree = "<group>";
 		};
+		EA2100010000000000000002 /* Tests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -82,6 +94,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		EA2100010000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EA210001000000000000000C /* STUTiledLayer.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -90,6 +110,7 @@
 			children = (
 				E95F0C782D8BC6C500C3A78F /* STUTiledLayer */,
 				897454F2A2BE41BBEF616D66 /* Example */,
+				EA2100010000000000000002 /* Tests */,
 				E95F0C772D8BC6C500C3A78F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -99,6 +120,7 @@
 			children = (
 				E95F0C762D8BC6C500C3A78F /* STUTiledLayer.framework */,
 				A1B2C3D4E5F60718A1B2C3D4 /* Example.app */,
+				EA2100010000000000000001 /* STUTiledLayerTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -162,6 +184,27 @@
 			productReference = E95F0C762D8BC6C500C3A78F /* STUTiledLayer.framework */;
 			productType = "com.apple.product-type.framework";
 		};
+		EA2100010000000000000006 /* STUTiledLayerTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EA2100010000000000000009 /* Build configuration list for PBXNativeTarget "STUTiledLayerTests" */;
+			buildPhases = (
+				EA2100010000000000000003 /* Sources */,
+				EA2100010000000000000004 /* Frameworks */,
+				EA2100010000000000000005 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				EA210001000000000000000B /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				EA2100010000000000000002 /* Tests */,
+			);
+			name = STUTiledLayerTests;
+			productName = STUTiledLayerTests;
+			productReference = EA2100010000000000000001 /* STUTiledLayerTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -192,6 +235,7 @@
 			targets = (
 				E95F0C752D8BC6C500C3A78F /* STUTiledLayer */,
 				502BECA2BFD0FFA02543FBB2 /* Example */,
+				EA2100010000000000000006 /* STUTiledLayerTests */,
 			);
 		};
 /* End PBXProject section */
@@ -205,6 +249,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		E95F0C742D8BC6C500C3A78F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EA2100010000000000000005 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -228,9 +279,21 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		EA2100010000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		EA210001000000000000000B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E95F0C752D8BC6C500C3A78F /* STUTiledLayer */;
+			targetProxy = EA210001000000000000000A /* PBXContainerItemProxy */;
+		};
 		FAEB7979AC886AD3FAC7F310 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = STUTiledLayer;
@@ -516,6 +579,52 @@
 			};
 			name = Release;
 		};
+		EA2100010000000000000007 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@loader_path/Frameworks",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lc++",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.JH.STUTiledLayer.Tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		EA2100010000000000000008 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@loader_path/Frameworks",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lc++",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.JH.STUTiledLayer.Tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -542,6 +651,15 @@
 			buildConfigurations = (
 				E95F0C7D2D8BC6C500C3A78F /* Debug */,
 				E95F0C7E2D8BC6C500C3A78F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		EA2100010000000000000009 /* Build configuration list for PBXNativeTarget "STUTiledLayerTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EA2100010000000000000007 /* Debug */,
+				EA2100010000000000000008 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

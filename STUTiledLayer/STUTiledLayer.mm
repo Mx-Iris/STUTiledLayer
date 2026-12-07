@@ -15,6 +15,7 @@
 #import "stu/UniquePtr.hpp"
 
 #include <atomic>
+#include <cmath>
 
 #include "DefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h"
 #import "STUScreen.h"
@@ -421,6 +422,159 @@ public:
       tile->invalidate();
     });
     resetRenderStateAfterInvalidation();
+    setNeedsLayout();
+  }
+
+  void moveContents(CGRect sourceRectangle, CGSize offset) {
+    checkNotDisplaying();
+    sourceRectangle = CGRectStandardize(sourceRectangle);
+    const CGRect destinationRectangle = CGRectOffset(sourceRectangle, offset.width, offset.height);
+    const CGFloat coordinates[] = {
+      CGRectGetMinX(sourceRectangle), CGRectGetMaxX(sourceRectangle),
+      CGRectGetMinY(sourceRectangle), CGRectGetMaxY(sourceRectangle),
+      CGRectGetMinX(destinationRectangle), CGRectGetMaxX(destinationRectangle),
+      CGRectGetMinY(destinationRectangle), CGRectGetMaxY(destinationRectangle),
+      offset.width, offset.height
+    };
+    for (const CGFloat coordinate : coordinates) {
+      if (!std::isfinite(coordinate)) {
+        invalidateAllTiles();
+        return;
+      }
+    }
+    if (CGRectIsEmpty(sourceRectangle) || (offset.width == 0 && offset.height == 0)) return;
+    if (tiles_.isEmpty()) {
+      setNeedsLayout();
+      return;
+    }
+
+    const Size previousSize = size_;
+    const Size previousTileSize = tileSize_;
+    const CGFloat previousDisplayScale = displayScale_;
+    if (!(screenScale_ > 0)) {
+      screenScale_ = max(CGFloat{1}, stu_mainScreenScale());
+    }
+    updateSizeAndVisibleBounds();
+    if (previousDisplayScale != displayScale_ || tiles_.isEmpty()) {
+      resizeTiles(previousSize);
+      setNeedsLayout();
+      return;
+    }
+
+    bool isPixelAligned = true;
+    for (const CGFloat coordinate : coordinates) {
+      const CGFloat pixelCoordinate = coordinate*displayScale_;
+      isPixelAligned &= std::isfinite(pixelCoordinate)
+                     && pixelCoordinate == std::nearbyint(pixelCoordinate);
+    }
+    if (!isPixelAligned) {
+      resizeTiles(previousSize);
+      // Expand before invalidation so fractional edges cannot round away an affected pixel.
+      invalidateRect(CGRectInset(sourceRectangle, -inverseDisplayScale_, -inverseDisplayScale_));
+      invalidateRect(CGRectInset(destinationRectangle, -inverseDisplayScale_, -inverseDisplayScale_));
+      setNeedsLayout();
+      return;
+    }
+
+    const Rect<CGFloat> sourcePixelRectangle = Rect<CGFloat>{sourceRectangle}*displayScale_;
+    const Rect<CGFloat> destinationPixelRectangle = Rect<CGFloat>{destinationRectangle}*displayScale_;
+    const Point<CGFloat> pixelOffset{offset.width*displayScale_, offset.height*displayScale_};
+    const Rect<CGFloat> previousPixelBounds{Point<CGFloat>{}, Size<CGFloat>{previousSize}};
+
+    // Pin completed images before replacing any tile. Overlapping moves must read the old pixels.
+    // A task can have observed newer drawing data, so none of its results are reusable here.
+    tempTileVector_.removeAll();
+    for (Tile* const tile : tiles_) {
+      if (!tile) continue;
+      if (tile->task_) {
+        clearPrerenderTilePointer(*tile);
+        tile->invalidate();
+      }
+      tile->tempCGImage_ = tile->image_.createCGImage();
+    }
+
+    updateScreenSizeAndTileSize(visibleBoundsObserver_.screen());
+    const Rect<SInt> translatedTileRectangle = visibleTilesRectMultiple(5, true);
+    Vector<Tile*> translatedTiles;
+    translatedTiles.ensureFreeCapacity(mul_positive_saturated(translatedTileRectangle.width(),
+                                                              translatedTileRectangle.height()));
+    for (const SInt tileRow : translatedTileRectangle.y.iter()) {
+      for (const SInt tileColumn : translatedTileRectangle.x.iter()) {
+        const Point<SInt> tileLocation{tileColumn, tileRow};
+        Rect<SInt> destinationTileFrame{Point{tileColumn*tileSize_.width,
+                                              tileRow*tileSize_.height}, tileSize_};
+        destinationTileFrame.intersect(Rect<SInt>{Point<SInt>{}, size_});
+        Rect<CGFloat> requiredSourceFrame{destinationTileFrame};
+        if (destinationPixelRectangle.contains(requiredSourceFrame)) {
+          requiredSourceFrame.x.start -= pixelOffset.x;
+          requiredSourceFrame.x.end -= pixelOffset.x;
+          requiredSourceFrame.y.start -= pixelOffset.y;
+          requiredSourceFrame.y.end -= pixelOffset.y;
+        } else if (sourcePixelRectangle.overlaps(requiredSourceFrame)
+                   || destinationPixelRectangle.overlaps(requiredSourceFrame))
+        {
+          // Boundary tiles include newly exposed or independently changed content.
+          translatedTiles.append(nullptr);
+          continue;
+        }
+        if (!previousPixelBounds.contains(requiredSourceFrame)) {
+          translatedTiles.append(nullptr);
+          continue;
+        }
+        const Rect<SInt> sourceFrame{requiredSourceFrame};
+        const Rect<SInt> requiredSourceTiles = tileRectOverlappingNonNegativeBounds(sourceFrame,
+                                                                                  previousTileSize);
+        if (!tileRect_.contains(requiredSourceTiles)
+            || !forEachTileIn(requiredSourceTiles, [&](Point<SInt>, Tile* sourceTile) {
+                 return sourceTile && sourceTile->tempCGImage_
+                     && sourceTile->frame().contains(sourceFrame.intersection(
+                          Rect<SInt>{Point{sourceTile->location().x*previousTileSize.width,
+                                            sourceTile->location().y*previousTileSize.height},
+                                     previousTileSize}));
+               }))
+        {
+          translatedTiles.append(nullptr);
+          continue;
+        }
+
+        Tile* const translatedTile = getSpareTileOrCreateOne(tileLocation);
+        Tile* const firstSourceTile = tileAt(requiredSourceTiles.x.start, requiredSourceTiles.y.start);
+        if (firstSourceTile->frame() == sourceFrame) {
+          // Share the purgeable backing store without allocating or copying a bitmap.
+          translatedTile->image_ = firstSourceTile->image_;
+        } else {
+          translatedTile->image_ = PurgeableImage{
+            SizeInPixels{Size<UInt32>{destinationTileFrame.size()}}, -1, nil,
+            imageFormat_, STUCGImageFormatOptionsNone, [&](CGContext* context) {
+              CGContextSetBlendMode(context, kCGBlendModeCopy);
+              CGContextSetInterpolationQuality(context, kCGInterpolationNone);
+              forEachTileIn(requiredSourceTiles, [&](Point<SInt>, Tile* sourceTile) {
+                const Rect<SInt> cachedFrame = sourceTile->frame();
+                const CGPoint imageOrigin{
+                  CGFloat(cachedFrame.x.start - sourceFrame.x.start),
+                  CGFloat(sourceFrame.y.end - cachedFrame.y.end)
+                };
+                CGContextDrawImage(context, CGRect{imageOrigin, CGSize(cachedFrame.size())},
+                                   sourceTile->tempCGImage_.get());
+              });
+            }};
+        }
+        translatedTiles.append(translatedTile);
+      }
+    }
+
+    for (Tile* const tile : tiles_) {
+      if (!tile) continue;
+      removeTileLayer(*tile);
+      tile->tempCGImage_ = nullptr;
+      tile->image_ = PurgeableImage{};
+      spareTiles_.append(tile);
+    }
+    tiles_ = std::move(translatedTiles);
+    tileRect_ = translatedTileRectangle;
+    tileColumnCount_ = translatedTileRectangle.width();
+    resetRenderStateAfterInvalidation();
+    keepLayerTileRect_ = visibleTileRect_;
     setNeedsLayout();
   }
 
@@ -1067,6 +1221,7 @@ private:
     friend bool TiledLayer::isTileUsedByTask(Tile&);
     friend void TiledLayer::display();
     friend void TiledLayer::resizeTiles(Size<SInt>);
+    friend void TiledLayer::moveContents(CGRect, CGSize);
 
   public:
     /// frame.origin()/maxTileSize
@@ -1525,6 +1680,10 @@ using namespace stu_label;
 
 - (void)setNeedsRedrawInRect:(CGRect)rect {
   impl.invalidateRect(rect);
+}
+
+- (void)moveContentsInRect:(CGRect)sourceRectangle byOffset:(CGSize)offset {
+  impl.moveContents(sourceRectangle, offset);
 }
 
 - (void)layoutSublayers {

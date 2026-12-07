@@ -48,6 +48,15 @@ STU_EXPORT
 /// and triggers a redraw of those tiles.
 - (void)setNeedsRedrawInRect:(CGRect)rect;
 
+/// Moves cached content from sourceRectangle by offset, redrawing uncovered or uncached tiles.
+/// Coordinates are in points in the drawing block's coordinate space (origin at the top left).
+/// Update the drawing data and any bounds size change before calling, without displaying in between.
+/// Content outside the source and destination must be unchanged; invalidate other edits separately.
+/// Pixel-aligned moves reuse bitmaps. Fractional-pixel moves redraw the affected tiles instead.
+/// Like other layer mutations, call on the main thread, never from the drawing block.
+- (void)moveContentsInRect:(CGRect)sourceRectangle byOffset:(CGSize)offset
+    NS_SWIFT_NAME(moveContents(in:by:));
+
 @end
 
 STU_ASSUME_NONNULL_AND_STRONG_END

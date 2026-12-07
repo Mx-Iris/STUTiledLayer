@@ -34,7 +34,10 @@ Releases are automated by the **Release** GitHub Actions workflow (`.github/work
 
 Note: the repo is currently private, so SPM cannot fetch the binary artifact anonymously (GitHub returns 404 for private release assets even with a token, and SPM only uses the browser download URL). Distribution works once the repo is made public.
 
-No test target exists in the project.
+The `STUTiledLayerTests` target and shared scheme run macOS unit tests through the
+public layer and drawing-block interfaces, without launching the example app.
+Tests compare rendered pixels with a full redraw and verify the drawing area
+needed after moving cached content. Use an isolated DerivedData directory.
 
 ## Architecture
 
@@ -65,6 +68,18 @@ The public `STUTiledLayer` class is a thin Objective-C shell. All logic lives in
 
 ## API Surface
 
-`STUTiledLayer.h` exposes only two properties:
+`STUTiledLayer.h` exposes these properties:
 - `drawingBlock` — the block called to draw tile content into a `CGContext`
 - `imageFormat` — optional pixel format configuration for tile bitmaps
+- `tileSizeMode` / `customTileSize` — automatic or explicit tile dimensions
+
+Refresh methods:
+- `setNeedsRedraw` — invalidate all cached images
+- `setNeedsRedrawInRect:` (`setNeedsRedrawIn(_:)` in Swift) — invalidate overlapping tiles
+- `moveContentsInRect:byOffset:` (`moveContents(in:by:)` in Swift) — reuse cached
+  images for a rectangle translation and redraw uncovered or unavailable tiles
+
+Content movement must remain generic. Row/column insertion, cell semantics,
+frozen-pane coordinate conversion, and application refresh policy belong in the
+host project's tiled view, not in this library. The source proposal and API
+contract are linked from `docs/README.md` and `README.md`.

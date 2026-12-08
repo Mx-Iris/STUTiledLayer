@@ -163,7 +163,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <h1><span class="proposal-number">Draft</span> 瓦片内局部重绘、分条并行绘制与预渲染调度</h1>
   <dl class="meta">
     <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-07</dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-08</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>原文</dt><dd><code>2026-12-07-rendering-performance.md</code></dd></div>
   </dl>
@@ -181,22 +181,20 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <main class="content">
 <section id="summary">
   <h2>摘要</h2>
-  <p>把可重复运行的性能基准放进仓库，并做三项渲染优化：<code>setNeedsRedrawInRect:</code> 对屏幕上的瓦片只重画失效矩形，其余像素从旧位图复制；同步显示时把大瓦片切成几条横带并行绘制；预渲染改为最多几个后台任务同时进行，任务完成后自动续排，滚动停下后把当前方向的预渲染区域补完。公开 API 不变，只更新绘制回调与局部失效接口的文档约定。</p>
+  <p>把可重复运行的性能基准放进仓库，并做三项渲染优化：<code>setNeedsRedrawInRect:</code> 对屏幕上的瓦片只重画失效矩形，其余像素从旧位图复制；同步显示时把大瓦片切成几条横带并行绘制；预渲染改为最多几个后台任务同时进行，任务完成后自动续排，滚动停下后把当前方向的预渲染区域补完。公开 API 不变，只更新绘制回调与局部失效接口的文档约定。分条并行绘制经实测否决：文字绘制不随线程数扩展，切条只增加跨带重复绘制，首帧反而变慢。</p>
   <div class="callout callout-warning">
     <p class="callout-title">实现进度</p>
     <ul>
       <li>基准进仓库、瓦片内局部重绘、预渲染调度已完成，通过检查点与三轮自审。</li>
-      <li>分条并行绘制已暂停：文字绘制不随线程数扩展，实测首帧反而变慢；实现留在本地分支 <code>spike/rendering-performance-banded-drawing</code>。</li>
+      <li>分条并行绘制已否决：文字绘制不随线程数扩展，实测首帧反而变慢；实验分支在正式收尾时删除。</li>
     </ul>
   </div>
 </section>
 <section id="decide">
   <h2>要你定</h2>
   <div class="callout">
-    <p class="callout-title">待用户拍板</p>
-    <ol>
-      <li>分条并行绘制是放弃，还是改成只对非文字内容有意义的其他做法？</li>
-    </ol>
+    <p class="callout-title">没有待定事项</p>
+    <p>看过效果后用 <code>finish-feature</code> 正式收尾。</p>
   </div>
 </section>
 <section id="architecture">
@@ -252,10 +250,10 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Scripts/run-benchmark.sh</code></td><td><span class="tag tag-added">新增</span></td><td>参数为产物目录；构建 Release 框架、编译并运行基准；尊重 <code>DEVELOPER_DIR</code></td><td>一条命令复现</td><td class="numeric">1</td></tr>
       <tr><td><code>CLAUDE.md</code></td><td><span class="tag tag-changed">修改</span></td><td>基准用法；Architecture 中预渲染描述改为多任务与续排</td><td>指令与代码一致</td><td class="numeric">1, 4</td></tr>
       <tr><td><code>docs/README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>登记本提案</td><td>文档索引</td><td class="numeric">1</td></tr>
-      <tr><td><code>STUTiledLayer/stu/PurgeableImage.hpp</code> / <code>.mm</code> · <code>PurgeableImage</code></td><td><span class="tag tag-changed">修改</span></td><td>新增静态工厂 <code>copyingPixels(const PurgeableImage&amp;, FunctionRef&lt;void(CGContext*)&gt;)</code>；新增只分配不绘制的构造 <code>PurgeableImage(SizeInPixels&lt;UInt32&gt;, STUPredefinedCGImageFormat, STUCGImageFormatOptions)</code> 与 <code>drawRows(Range&lt;UInt32&gt;, FunctionRef&lt;void(CGContext*)&gt;)</code></td><td>局部重绘与分条绘制都要直接操作缓冲区</td><td class="numeric">2, 3</td></tr>
-      <tr><td><code>STUTiledLayer/STUTiledLayer.mm</code> · <code>TiledLayer::Tile</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>dirtyFrame_</code> 及 <code>hasDirtyFrame</code> / <code>canRedrawPartially</code> / <code>tryAddDirtyFrame</code>、<code>renderDirtyFrame</code>、<code>renderRows</code>；<code>invalidate()</code> 清空待重画区域；<code>startPrerenderTask</code> 增加完成回调参数</td><td>瓦片级的新渲染方式</td><td class="numeric">2, 3, 4</td></tr>
+      <tr><td><code>STUTiledLayer/stu/PurgeableImage.hpp</code> / <code>.mm</code> · <code>PurgeableImage</code></td><td><span class="tag tag-changed">修改</span></td><td>新增静态工厂 <code>copyingPixels(const PurgeableImage&amp;, FunctionRef&lt;void(CGContext*)&gt;)</code>（步骤 3 计划的分配构造与 <code>drawRows</code> 随该步否决，未落地）</td><td>局部重绘要直接操作缓冲区</td><td class="numeric">2</td></tr>
+      <tr><td><code>STUTiledLayer/STUTiledLayer.mm</code> · <code>TiledLayer::Tile</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>dirtyFrame_</code> 及 <code>hasDirtyFrame</code> / <code>canRedrawPartially</code> / <code>tryAddDirtyFrame</code>、<code>renderDirtyFrame</code>（步骤 3 计划的 <code>renderRows</code> 未落地）；<code>invalidate()</code> 清空待重画区域；<code>startPrerenderTask</code> 增加完成回调参数</td><td>瓦片级的新渲染方式</td><td class="numeric">2, 3, 4</td></tr>
       <tr><td><code>STUTiledLayer/STUTiledLayer.mm</code> · <code>TiledLayer::invalidateRect</code></td><td><span class="tag tag-changed">修改</span></td><td>向外取整；按上文规则记录待重画区域或整块失效</td><td>局部重绘入口</td><td class="numeric">2</td></tr>
-      <tr><td><code>STUTiledLayer/STUTiledLayer.mm</code> · <code>TiledLayer::layout</code> / <code>display</code></td><td><span class="tag tag-changed">修改</span></td><td>带待重画区域的可见瓦片进入显示列表；<code>display()</code> 生成「局部重绘 / 整块分条」工作项并行执行，结束后替换或设置图层内容</td><td>局部重绘与分条绘制</td><td class="numeric">2, 3</td></tr>
+      <tr><td><code>STUTiledLayer/STUTiledLayer.mm</code> · <code>TiledLayer::layout</code> / <code>display</code></td><td><span class="tag tag-changed">修改</span></td><td>带待重画区域的可见瓦片进入显示列表，不再可见的整块失效；<code>display()</code> 按瓦片并行执行局部或整块绘制，结束后替换或设置图层内容，再安排预渲染</td><td>局部重绘与预渲染</td><td class="numeric">2, 4</td></tr>
       <tr><td><code>STUTiledLayer/STUTiledLayer.mm</code> · <code>removeTileLayer</code> / <code>moveContents</code> / <code>resizeTiles</code></td><td><span class="tag tag-changed">修改</span></td><td>维持「只有带图层的瓦片才有待重画区域」；带待重画区域的瓦片不作像素来源</td><td>避免复用过期像素</td><td class="numeric">2</td></tr>
       <tr><td><code>STUTiledLayer/STUTiledLayer.mm</code> · <code>TiledLayer</code> 预渲染成员</td><td><span class="tag tag-changed">修改</span></td><td><code>prerenderTile1_</code> / <code>prerenderTile2_</code> 及时间戳换成 <code>PrerenderSlot prerenderSlots_[4]</code>、<code>prerenderDirection_</code>；新增静态函数 <code>prerenderTaskLimit()</code>、<code>schedulePrerenderTasks</code>、<code>nextTileToPrerender</code>、<code>awaitVisiblePrerenderTasks</code>、<code>prerenderTaskDidFinish</code>；失效、内存回收与重排瓦片时清空 <code>prerenderDirection_</code>；<code>clearPrerenderTilePointer</code>、<code>abandonTileIfUsedByTaskElseMakeItPurgeableOrDeleteIt</code>、<code>isTileUsedByTask</code> 改为按槽位查找</td><td>多任务与续排</td><td class="numeric">4</td></tr>
       <tr><td><code>STUTiledLayer/STUTiledLayer.mm</code> · <code>STUTiledLayer</code></td><td><span class="tag tag-changed">修改</span></td><td>私有方法 <code>-stu_prerenderTaskDidFinish</code>，转发给 <code>impl.prerenderTaskDidFinish()</code></td><td>主线程续排入口</td><td class="numeric">4</td></tr>
@@ -264,7 +262,6 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Tests/Support/TiledLayerTestSupport.swift</code></td><td><span class="tag tag-added">新增</span></td><td>从 <code>ContentTranslationTests.swift</code> 抽出 <code>DrawingRecorder</code>、<code>makeLayer</code>、<code>renderedPixels</code>、<code>patternedImage</code>、<code>movedImage</code>、<code>drawUprightImage</code></td><td>新测试复用</td><td class="numeric">2</td></tr>
       <tr><td><code>Tests/ContentTranslationTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>删除被抽出的 helper，改用共用版本</td><td>去重</td><td class="numeric">2</td></tr>
       <tr><td><code>Tests/PartialRedrawTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>局部重绘的像素与面积测试</td><td>回归保护</td><td class="numeric">2</td></tr>
-      <tr><td><code>Tests/BandedRenderingTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>分条绘制与整块绘制像素一致</td><td>回归保护</td><td class="numeric">3</td></tr>
       <tr><td><code>Tests/PrerenderSchedulingTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>并发预渲染与停下后续排</td><td>回归保护</td><td class="numeric">4</td></tr>
       <tr><td><code>docs/superpowers/specs/2026-12-07-rendering-performance.md</code> / <code>.html</code></td><td><span class="tag tag-added">新增</span></td><td>本提案与网页版</td><td>决策记录</td><td class="numeric">1</td></tr>
     </tbody>
@@ -279,7 +276,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <ol>
     <li><strong>基准进仓库（已完成）</strong><ul><li>依赖：无</li><li>行为（脚本输出，没有单元测试）：一条命令输出两种负载、四种模式的首帧、三种滚动速度与改一格三项；帧与帧之间运行主 run loop</li><li>验收：<code>DEVELOPER_DIR=… queued-build Scripts/run-benchmark.sh &lt;产物目录&gt;</code> → 退出码 0，输出轻、重两种负载下四种模式的首帧、三种滚动速度、改一格三项，数值与「前期调研」的基线同一量级</li><li>证据：<code>DEVELOPER_DIR=/Applications/Xcode-26.6.0.app/Contents/Developer queued-build Scripts/run-benchmark.sh /Volumes/DerivedData/Agents.noindex/claude/DerivedData/STUTiledLayer-Benchmark</code> → 退出码 0。确定性指标与基线一致：自动模式改一格 <code>redrawn area per edit 295.7 cells</code>，小模式轻内容 5000 点每秒 <code>drawn synchronously 13.1 screens (1281 calls)</code>。计时偏慢约两成（如自动模式轻内容改一格 <code>median 4.55 ms</code>、重内容 <code>median 14.54 ms</code>），运行开始时 1 分钟负载为 47。这次编出的程序另存为 <code>TiledLayerBenchmark-Baseline</code>，后续步骤与它前后紧挨着运行比较</li></ul></li>
     <li><strong>瓦片内局部重绘（已完成）</strong><ul><li>依赖：步骤 1</li><li>行为：<code>redrawingOneCellDrawsOnlyThatCell</code>；<code>partialRedrawMatchesFullRedraw</code>（整像素、半像素、跨瓦片、透明内容）；<code>invalidatingMostOfATileRedrawsTheWholeTile</code>；<code>invalidatingBeforeMovingDoesNotReuseStalePixels</code>；<code>tileLosingItsLayerDiscardsPendingRedraw</code>；<code>offscreenCachedTileIsDiscarded</code>；<code>resizingTilesAfterAnInvalidationDoesNotReuseStalePixels</code>；<code>memoryPressureDiscardsPendingRedrawOfHiddenTiles</code>（这两条由第 1 轮自审补上）；<code>redrawingTwoCellsBeforeDisplayDrawsOnlyThoseCells</code>；<code>invalidatedTileOutsideTheVisibleAreaIsCleared</code>（这两条由第 2 轮自审补上）；<code>invalidatingBeforeTheLayoutOfAScrollClearsTilesThatLeftTheView</code>（第 3 轮自审补上）</li><li>验收：<code>queued-build swift-xcode-build test …</code> 全部通过；基准中自动模式「改一格」轻、重内容中位数都 ≤ 2 ms，平均每次重画 ≤ 4 格</li><li>证据：先写的 <code>redrawingOneCellDrawsOnlyThatCell</code> 与 <code>partialRedrawMatchesFullRedraw</code> 在改动前失败（<code>drawnArea → 65536.0</code>，即整块 256×256 瓦片）；改动后 <code>DEVELOPER_DIR=…Xcode-26.6.0… queued-build swift-xcode-build test --scheme STUTiledLayerTests …</code> → 退出码 0，<code>tests: 22 passed, 0 failed</code>。基准（<code>Scripts/run-benchmark.sh … modes=automatic</code> 与基线程序前后运行，1 分钟负载约 7）：重画面积从 <code>295.7 cells</code> 降到 <code>1.0 cells</code>；轻内容中位数 4.41 → 1.61 ms，重内容 14.81 → 2.55 ms。重内容那次排在同一进程的首帧与滚动之后；单独运行 <code>workloads=heavy</code> / <code>light</code> 各两次为 1.21、1.54 ms 与 1.37、1.36 ms，均 ≤ 2 ms</li></ul></li>
-    <li><strong>分条并行绘制（暂停：实测变慢，待用户决定）</strong><ul><li>依赖：步骤 2（两者都改 <code>display()</code> 的工作项）</li><li>行为：<code>bandedDisplayMatchesSingleBandDisplay</code>；<code>largeVisibleTilesAreSplitIntoRowBands</code>；<code>manyVisibleTilesAreNotSplit</code></li><li>验收：测试全部通过；基准中自动模式重内容首帧中位数 ≤ 12 ms（基线 21.2 ms），轻内容 ≤ 4 ms（基线 5.1 ms）</li><li>证据：未通过。实现后 25 个测试全部通过（分条结果与一次画完逐字节一致，含 2 倍像素与半透明内容），但基准与基线程序前后运行（1 分钟负载 6 到 9）时首帧变慢：自动模式重内容 47.64 ms 对基线 30.29 ms，轻内容 6.35 ms 对 5.72 ms；大瓦片模式重内容 37.41 ms 对 30.43 ms。原因见「前期调研」中的多线程绘制小实验：文字绘制不随线程数扩展，分条只增加了跨带重复绘制。实现留在本地分支 <code>spike/rendering-performance-banded-drawing</code>，功能分支已退回第 2 步完成时的状态</li></ul></li>
+    <li><strong>分条并行绘制（已否决：实测变慢）</strong><ul><li>依赖：步骤 2（两者都改 <code>display()</code> 的工作项）</li><li>行为：<code>bandedDisplayMatchesSingleBandDisplay</code>；<code>largeVisibleTilesAreSplitIntoRowBands</code>；<code>manyVisibleTilesAreNotSplit</code></li><li>验收：测试全部通过；基准中自动模式重内容首帧中位数 ≤ 12 ms（基线 21.2 ms），轻内容 ≤ 4 ms（基线 5.1 ms）</li><li>证据：未通过。实现后 25 个测试全部通过（分条结果与一次画完逐字节一致，含 2 倍像素与半透明内容），但基准与基线程序前后运行（1 分钟负载 6 到 9）时首帧变慢：自动模式重内容 47.64 ms 对基线 30.29 ms，轻内容 6.35 ms 对 5.72 ms；大瓦片模式重内容 37.41 ms 对 30.43 ms。原因见「前期调研」中的多线程绘制小实验：文字绘制不随线程数扩展，分条只增加了跨带重复绘制。实现留在本地分支 <code>spike/rendering-performance-banded-drawing</code>，功能分支已退回第 2 步完成时的状态；用户决定放弃这一步，实验分支在正式收尾时删除</li></ul></li>
     <li><strong>预渲染调度（已完成）</strong><ul><li>依赖：步骤 1</li><li>行为：<code>severalPrerenderTasksRunConcurrentlyWhileScrollingVertically</code>；<code>prerenderingContinuesAfterScrollingStopsUntilTheSectorIsComplete</code>（含「补完后停止、不越界」的断言）；<code>displayAwaitsEveryVisiblePrerenderTask</code>；<code>invalidationDoesNotRestartPrerendering</code>；<code>resizingTilesDoesNotRestartPrerendering</code>；<code>memoryPressureStopsPrerendering</code>（后三条由第 1 轮自审补上）</li><li>验收：测试全部通过；基准中小模式轻内容 5000 点每秒的同步绘制 ≤ 3 屏（基线 13.1），中模式重内容 15000 点每秒超过 8.3 ms 的帧 ≤ 10 / 360（基线 81）；自动模式各项不劣于基线</li><li>证据：先写的三个调度测试（<code>severalPrerenderTasks…</code>、<code>prerenderingContinues…</code>、<code>displayAwaits…</code>）在改动前全部超时失败（旧调度在首次显示后不再预渲染）；改动后 <code>queued-build swift-xcode-build test …</code> → 退出码 0，当时 <code>tests: 25 passed, 0 failed</code>，连跑三遍结果相同（自审之后的最终结果见检查点 C1）。完整基准与基线程序前后运行（1 分钟负载约 8）：小模式轻内容 5000 点每秒同步绘制 13.1 → 1.0 屏，超过 8.3 ms 的帧 11 → 0；中模式重内容 15000 点每秒超时帧 25 → 0、同步绘制 42.9 → 0.4 屏；全部模式、全部速度都没有超过 8.3 ms 的帧；自动模式滚动不变（同步绘制 0 屏）。同一次运行中首帧变慢（自动模式重内容 22.8 → 49.0 ms），原因是首帧测量连续创建图层，上一个图层开始的后台预渲染与下一个图层的首帧争用 CoreText；基准改为每次首帧前先等 0.5 秒后，用同一份基准代码链接两个框架交替运行三轮，首帧中位数（轻·自动、轻·大、重·自动、重·大）新版 8.06 / 5.62 / 28.42 / 32.58 ms，基线 11.92 / 5.22 / 33.64 / 34.93 ms，没有稳定差异</li></ul></li>
     <li><strong>检查点：已实现的优化合起来没有回归（已完成）</strong><ul><li>验收：完整测试通过；iOS 模拟器版框架编译通过；完整基准跑一遍，与基线逐项对比，除上述改进项外其余项不劣于基线（超出噪声的差异逐条说明）</li><li>证据：以最终代码（三轮自审修复之后）为准：完整测试连跑两遍均 <code>tests: 33 passed, 0 failed</code>；<code>queued-build swift-xcode-build build --scheme STUTiledLayer --platform ios-simulator …</code> → <code>BUILD SUCCEEDED</code>。完整基准与基线程序（同一份基准代码链接改动前的框架）前后运行，1 分钟负载 8 到 11：改一格在所有模式下都只重画 <code>1.0 cells</code>（基线 12.4 到 295.7），自动模式轻内容 4.27 → 1.78 ms、重内容 15.62 → 1.70 ms；中模式重内容 15000 点每秒超过 8.3 ms 的帧 111 → 0；小模式轻内容 5000 点每秒同步绘制 13.1 → 1.0 屏；自动模式滚动仍无同步绘制。首帧有升有降，对小、中模式重内容再交替运行两轮（负载 11 到 15），新版 78.4 / 51.6 与 40.8 / 47.7 ms，基线 55.3 / 56.8 与 48.0 / 40.5 ms，没有一致方向，判为噪声。步骤 3 未实现，不在本检查点内</li></ul></li>
   </ol>
@@ -289,7 +286,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>18 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>19 条，最近一条：分条并行绘制否决</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -313,6 +310,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-07</td><td>第 2 轮自审</td><td>4 条新发现，第 1 轮的 8 条复核为已修好或拒绝成立。修复一条：可视区外仍保留图层的瓦片被局部失效后会继续显示旧像素，截图或动画滚动时可能露出；改为只对与可见区域相交的瓦片做局部重绘，回归测试 <code>invalidatedTileOutsideTheVisibleAreaIsCleared</code>（修前失败）。判断可见用 <code>visibleBounds_</code>，并以 <code>redrawingTwoCellsBeforeDisplayDrawsOnlyThoseCells</code> 守住同一帧连改两格仍是局部重绘。同步 <code>CLAUDE.md</code> 的测试说明与行数，证据里的测试总数在收尾时更新。位图分配失败时续排会反复重试同一块瓦片：无法在测试里构造，判为不修，记入 <code>docs/review-decisions.md</code></td></tr>
           <tr><td class="numeric">2026-12-07</td><td>第 3 轮自审</td><td>5 条新发现；复核第 2 轮时，「可视区外的瓦片不再显示旧像素」判为没修好：宿主已经滚动、还没重新布局时就局部失效，刚滚出可视区的瓦片仍会被标成待重画。已修：<code>layout()</code> 确定新的可见瓦片后，把保留图层区域里仍带待重画区域、但已不可见的瓦片整块失效（只在确实有过局部失效时检查）；回归测试 <code>invalidatingBeforeTheLayoutOfAScrollClearsTilesThatLeftTheView</code>，修前失败。头文件改为说明同一块瓦片的多处失效会合并成一个包住它们的矩形。证据按最终代码更新，网页版重新生成。标题仍写 Draft（项目约定落地时编号）。第 3 轮的修复没有经过第 4 轮复审，按规范第 3 轮后结束</td></tr>
           <tr><td class="numeric">2026-12-07</td><td>实现完成，待用户看过后收尾</td><td>步骤 1、2、4 与检查点完成，步骤 3 暂停待定。文档判断：头文件、README、<code>CLAUDE.md</code> 已同步；新增 <code>docs/review-decisions.md</code>；暂不另写实现说明；没有引入需要登记的新术语</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>分条并行绘制否决</td><td>用户决定放弃第 3 步：表格内容以文字为主，文字绘制不随线程数扩展，切条只增加跨带重复绘制，首帧实测变慢。实验分支 <code>spike/rendering-performance-banded-drawing</code> 在正式收尾时删除</td></tr>
         </tbody>
       </table>
       </div>

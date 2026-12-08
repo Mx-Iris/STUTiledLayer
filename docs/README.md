@@ -1,6 +1,6 @@
 # Documentation
 
-- [Rendering performance](superpowers/specs/2026-12-07-rendering-performance.md) — Proposal in progress: sub-tile partial redraw, prerender scheduling and an in-repo benchmark (banded parallel drawing paused).
+- [Rendering performance](superpowers/specs/2026-12-07-rendering-performance.md) — Proposal in progress: sub-tile partial redraw, prerender scheduling and an in-repo benchmark (banded parallel drawing rejected).
 - [Cached content translation](superpowers/specs/2026-09-21-cached-content-translation.md) — Implementation proposal and validation record for moving cached content.
 - [Tile size modes](superpowers/specs/2026-03-27-tile-size-mode-design.md) — Configurable tile sizing.
 - [Example app design](superpowers/specs/2026-03-26-example-app-design.md) — Demonstration app structure.

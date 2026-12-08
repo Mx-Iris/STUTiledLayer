@@ -8,6 +8,9 @@ import AppKit
 class RedrawDemoViewController: PlatformViewController {
     private let tiledScrollView = TiledScrollView()
     private var tapCountsByCell: [String: Int] = [:]
+    /// How many times each cell was asked to redraw. Counted when the redraw is requested rather
+    /// than in the drawing block: a cell that crosses a tile boundary is drawn once per tile, which
+    /// would count one request several times and show a different number in each tile.
     private var redrawCountsByCell: [String: Int] = [:]
     private let cellStateLock = NSLock()
 
@@ -73,10 +76,9 @@ class RedrawDemoViewController: PlatformViewController {
                     height: cellSize
                 )
 
-                // Read/write cell state under lock (drawingBlock is called concurrently)
+                // Read cell state under lock (drawingBlock is called concurrently)
                 cellStateLock.lock()
-                let currentRedrawCount = (redrawCountsByCell[cellKey] ?? 0) + 1
-                redrawCountsByCell[cellKey] = currentRedrawCount
+                let redrawCount = redrawCountsByCell[cellKey] ?? 0
                 let tapCount = tapCountsByCell[cellKey] ?? 0
                 cellStateLock.unlock()
                 let isClockCell = clockCellPositions.contains { $0.row == row && $0.column == column }
@@ -110,7 +112,7 @@ class RedrawDemoViewController: PlatformViewController {
                 if tapCount > 0 {
                     lines.append("Taps: \(tapCount)")
                 }
-                lines.append("Redraws: \(currentRedrawCount)")
+                lines.append("Redraws: \(redrawCount)")
                 lines.append("(\(row),\(column))")
 
                 // Draw text
@@ -182,7 +184,14 @@ class RedrawDemoViewController: PlatformViewController {
         cellStateLock.lock()
         tapCountsByCell[cellKey] = (tapCountsByCell[cellKey] ?? 0) + 1
         cellStateLock.unlock()
+        requestRedrawOfCell(row: row, column: column)
+    }
 
+    private func requestRedrawOfCell(row: Int, column: Int) {
+        let cellSize = DemoConstants.redrawCellSize
+        cellStateLock.lock()
+        redrawCountsByCell["\(row),\(column)", default: 0] += 1
+        cellStateLock.unlock()
         let cellRect = CGRect(
             x: CGFloat(column) * cellSize,
             y: CGFloat(row) * cellSize,
@@ -204,15 +213,8 @@ class RedrawDemoViewController: PlatformViewController {
     }
 
     private func updateClockCells() {
-        let cellSize = DemoConstants.redrawCellSize
         for position in clockCellPositions {
-            let cellRect = CGRect(
-                x: CGFloat(position.column) * cellSize,
-                y: CGFloat(position.row) * cellSize,
-                width: cellSize,
-                height: cellSize
-            )
-            tiledScrollView.redrawRect(cellRect)
+            requestRedrawOfCell(row: position.row, column: position.column)
         }
     }
 }

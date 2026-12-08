@@ -105,7 +105,7 @@ platform helpers below.
 - C++ standard: `gnu++2b` (target) / `gnu++20` (project)
 - ARC enabled globally except `STUObjCRuntimeWrappers-no-ARC.m`
 - `BUILD_LIBRARY_FOR_DISTRIBUTION = YES` (ABI-stable framework)
-- `Config.xcconfig` lists extra warning flags but is **not** wired up as a base configuration; the internal `stu` C++ headers' `-Wnullability-completeness` warnings are silenced via the target's `WARNING_CFLAGS` build setting (`$(inherited) -Wno-nullability-completeness`)
+- `Config.xcconfig` lists extra warning flags but is **not** wired up as a base configuration; the target's `WARNING_CFLAGS` build setting still contains `$(inherited) -Wno-nullability-completeness` for this target's own headers; STUFoundation's headers silence that warning themselves
 - The `stu`, `stu_config` and `stu_assert` Clang modules come from STUFoundation's module map
 - `STUMemoryPressureMonitor.m` is compiled only for native macOS. Screen categories live with the referenced functions in `STUMainScreenProperties.m`, and the AppKit animation category lives in `CoreAnimationUtils.mm`, so static linking retains them without category-only archive members.
 

@@ -164,7 +164,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">STUTiledLayer</span><span class="crumb">specs</span><span class="crumb">2026-12-08</span></p>
   <h1><span class="proposal-number">Draft</span> 把通用 C++ 基础代码抽成独立的 STUFoundation 库</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-08</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>原文</dt><dd><code>2026-12-08-stu-foundation.md</code></dd></div>
@@ -276,12 +276,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Sources/STUFoundation/include/module.modulemap</code></td><td><span class="tag tag-moved">移动</span></td><td>来自 <code>STUTiledLayer/stu/module.modulemap</code>，路径加 <code>stu/</code> 前缀；步骤 2 加入新头文件的子模块</td><td>保留原有的模块划分</td><td class="numeric">1、2</td></tr>
       <tr><td><code>Sources/STUFoundation/include/stu/*.hpp</code>、<code>Assert.h</code>、<code>Config.h</code>（28 个）</td><td><span class="tag tag-moved">移动</span></td><td>来自 <code>STUTiledLayer/stu/</code>，内容不变</td><td>通用层</td><td class="numeric">1</td></tr>
       <tr><td><code>Sources/STUFoundation/include/stu/Ref.hpp</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>#include &lt;functional&gt;</code></td><td>否则无法作为独立模块编译（小实验 2）</td><td class="numeric">1</td></tr>
-      <tr><td><code>…/include/stu/DefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h</code>、<code>Undefine…</code></td><td><span class="tag tag-moved">移动</span></td><td>来自 <code>STUTiledLayer/stu/</code></td><td><code>HashTable</code>、<code>IntervalSearchTable</code> 需要；STUTiledLayer 改从包里引用</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/STUFoundation/include/stu/UniquePtr.hpp</code>、<code>RefCounting.hpp</code></td><td><span class="tag tag-changed">修改</span></td><td>文件内用 <code>#pragma clang diagnostic</code> 屏蔽 <code>-Wnullability-completeness</code></td><td>基础库没法替使用方在工程设置里关掉这个警告</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/STUFoundation/include/stu/DefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h</code>、<code>Undefine…</code></td><td><span class="tag tag-moved">移动</span></td><td>来自 <code>STUTiledLayer/stu/</code></td><td><code>HashTable</code>、<code>IntervalSearchTable</code> 需要；STUTiledLayer 改从包里引用</td><td class="numeric">1</td></tr>
       <tr><td><code>Sources/STUFoundation/stu/Allocation.cpp</code>、<code>ArenaAllocator.cpp</code>、<code>Assert.m</code>、<code>Optional.cpp</code>、<code>Vector.cpp</code></td><td><span class="tag tag-moved">移动</span></td><td>来自 <code>STUTiledLayer/stu/</code>，内容不变</td><td>通用层的源文件</td><td class="numeric">1</td></tr>
-      <tr><td><code>…/include/stu/AtomicEnum.hpp</code>、<code>Hash.hpp</code>、<code>HashTable.hpp</code>、<code>ThreadLocalAllocator.hpp</code>、<code>SortedIntervalBuffer.hpp</code>、<code>IntervalSearchTable.hpp</code></td><td><span class="tag tag-added">新增</span></td><td>来自 STULabel fork 的 <code>Internal/</code>；<code>stu_label</code> 改 <code>stu</code>，<code>Common.hpp</code> 换成具体头文件，<code>Hash.hpp</code> 删 <code>STUEdgeInsets</code> 重载</td><td>STULabel 其余通用件</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/STUFoundation/include/stu/AtomicEnum.hpp</code>、<code>Hash.hpp</code>、<code>HashTable.hpp</code>、<code>ThreadLocalAllocator.hpp</code>、<code>SortedIntervalBuffer.hpp</code>、<code>IntervalSearchTable.hpp</code></td><td><span class="tag tag-added">新增</span></td><td>来自 STULabel fork 的 <code>Internal/</code>；<code>stu_label</code> 改 <code>stu</code>，<code>Common.hpp</code> 换成具体头文件，<code>Hash.hpp</code> 删 <code>STUEdgeInsets</code> 重载</td><td>STULabel 其余通用件</td><td class="numeric">2</td></tr>
       <tr><td><code>Sources/STUFoundation/stu/HashTable.mm</code>、<code>ThreadLocalAllocator.mm</code>、<code>SortedIntervalBuffer.mm</code>、<code>IntervalSearchTable.mm</code></td><td><span class="tag tag-added">新增</span></td><td>同上</td><td>同上</td><td class="numeric">2</td></tr>
       <tr><td><code>Tools/stu_lldb_formatters.py</code></td><td><span class="tag tag-added">新增</span></td><td>来自 STULabel fork <code>Internal/stu/</code></td><td>lldb 里显示 <code>stu</code> 类型；放在目标目录外，免得 SPM 报未处理文件</td><td class="numeric">2</td></tr>
-      <tr><td><code>Tests/STUFoundationTests/*Tests.mm</code></td><td><span class="tag tag-added">新增</span></td><td>Objective-C++ XCTest，每个类型一组</td><td>搬入的代码目前没有直接测试</td><td class="numeric">1、2</td></tr>
+      <tr><td><code>Tests/STUFoundationTests/*Tests.mm</code>、<code>PlainCPlusPlusUsage.cpp</code> / <code>.hpp</code></td><td><span class="tag tag-added">新增</span></td><td>Objective-C++ XCTest，每个被测类型一组；一个按纯 C++ 编译的文件</td><td>搬入的代码目前没有直接测试</td><td class="numeric">1、2</td></tr>
       <tr><td><code>LICENSE</code>、<code>NOTICE</code>、<code>README.md</code>、<code>.gitignore</code>、<code>CLAUDE.md</code></td><td><span class="tag tag-added">新增</span></td><td>许可与派生说明、用法、给 agent 的构建与测试说明</td><td>公开仓库的基本文件</td><td class="numeric">1</td></tr>
     </tbody>
   </table>
@@ -295,7 +296,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>STUTiledLayer/stu/Common.hpp</code>、<code>LayerVisibleBoundsObserver.hpp</code>、<code>Once.hpp</code>、<code>PurgeableImage.hpp</code>、<code>Unretained.hpp</code>、<code>STUMainScreenProperties.m</code>、<code>STUObjCRuntimeWrappers-no-ARC.m</code></td><td><span class="tag tag-changed">修改</span></td><td>通用层引用加 <code>stu/</code> 前缀</td><td>头文件改由包提供</td><td class="numeric">4</td></tr>
       <tr><td><code>STUTiledLayer/STUTiledLayer.mm</code>、<code>stu/InputClamping.hpp</code>、<code>stu/LayerVisibleBoundsObserver.hpp</code>、<code>stu/PurgeableImage.mm</code></td><td><span class="tag tag-changed">修改</span></td><td><code>UInt</code> 兼容头文件改成 <code>"stu/…"</code></td><td>包里的头文件不在 Xcode 的 header map 里</td><td class="numeric">4</td></tr>
       <tr><td><code>STUTiledLayer.xcodeproj/project.pbxproj</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>XCRemoteSwiftPackageReference</code>（<code>https://github.com/Mx-Iris/STUFoundation</code>，<code>upToNextMinorVersion</code> 从 <code>0.1.0</code>）与 <code>STUTiledLayer</code> 目标的产品依赖</td><td>改为依赖包</td><td class="numeric">4</td></tr>
-      <tr><td><code>…/project.xcworkspace/xcshareddata/swiftpm/Package.resolved</code></td><td><span class="tag tag-added">新增</span></td><td>锁定 STUFoundation 版本</td><td>发版构建可复现</td><td class="numeric">4</td></tr>
+      <tr><td><code>STUTiledLayer.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved</code></td><td><span class="tag tag-added">新增</span></td><td>锁定 STUFoundation 版本</td><td>发版构建可复现</td><td class="numeric">4</td></tr>
+      <tr><td><code>.gitignore</code></td><td><span class="tag tag-changed">修改</span></td><td>原来整个忽略 <code>project.xcworkspace</code>，改为只放行其中的 <code>xcshareddata/swiftpm/Package.resolved</code></td><td>否则 <code>Package.resolved</code> 提交不进来</td><td class="numeric">4</td></tr>
       <tr><td><code>CLAUDE.md</code></td><td><span class="tag tag-changed">修改</span></td><td>「Key support files」与「Language &amp; build details」改成通用层来自 STUFoundation，<code>stu/</code> 只剩项目层</td><td>防止 agent 以为基础代码还在本仓库</td><td class="numeric">4</td></tr>
       <tr><td><code>README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>从源码构建需要拉取 STUFoundation</td><td>使用方须知</td><td class="numeric">4</td></tr>
       <tr><td><code>docs/superpowers/specs/2026-12-08-stu-foundation.md</code> / <code>.html</code>、<code>docs/README.md</code></td><td><span class="tag tag-added">新增</span> <span class="tag tag-changed">修改</span></td><td>本提案与索引</td><td>文档</td><td class="numeric">0</td></tr>
@@ -310,11 +312,11 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><strong>新建 STUFoundation 包</strong>（本地路径 <code>/Volumes/Repositories/Private/Personal/Library/Multi/STUFoundation</code>，GitHub <code>Mx-Iris/STUFoundation</code>，公开）。一个库产品 <code>STUFoundation</code>，一个目标 <code>STUFoundation</code>；头文件放 <code>Sources/STUFoundation/include/stu/</code>，使用方照旧写 <code>#include "stu/Vector.hpp"</code>；Clang 模块名仍是 <code>stu</code>、<code>stu_config</code>、<code>stu_assert</code>。</li>
     <li><strong>第一批内容</strong>：
       <ul>
-        <li>通用层 33 个文件，以 STUTiledLayer 的副本为准原样搬入，外加两个 <code>UInt</code> 兼容头文件。唯一的代码改动是给 <code>Ref.hpp</code> 补上 <code>#include &lt;functional&gt;</code>，否则无法作为独立模块编译。</li>
-        <li>STULabel 其余通用件 10 个文件与 <code>stu_lldb_formatters.py</code>。为了脱离 STULabel，只做三类最小改动：<code>namespace stu_label</code> 改成 <code>namespace stu</code>；<code>#import "Common.hpp"</code> 换成实际用到的 <code>stu</code> 头文件与系统头文件（<code>Hash.hpp</code>、<code>SortedIntervalBuffer.hpp</code> 需要 CoreGraphics，<code>Hash.hpp</code> 的 <code>NSObject</code> 重载需要 Foundation）；删除 <code>Hash.hpp</code> 里 <code>STUEdgeInsets</code> 的哈希重载。</li>
+        <li>通用层 33 个文件，以 STUTiledLayer 的副本为准原样搬入，外加两个 <code>UInt</code> 兼容头文件。代码改动只有两处：给 <code>Ref.hpp</code> 补上 <code>#include &lt;functional&gt;</code>，否则无法作为独立模块编译；<code>UniquePtr.hpp</code> 与 <code>RefCounting.hpp</code> 的可空性标注会让每个引用它们的文件收到 <code>-Wnullability-completeness</code> 警告，在这两个头文件内局部屏蔽。</li>
+        <li>STULabel 其余通用件 10 个文件与 <code>stu_lldb_formatters.py</code>。为了脱离 STULabel，只做四类最小改动：<code>stu_label</code> 改成 <code>stu</code>（命名空间与限定名）；<code>#import "Common.hpp"</code> 换成实际用到的 <code>stu</code> 头文件与系统头文件（<code>Hash.hpp</code>、<code>SortedIntervalBuffer.hpp</code> 需要 CoreGraphics）；删除 <code>Hash.hpp</code> 里 <code>STUEdgeInsets</code> 的哈希重载；<code>Hash.hpp</code> 的 <code>NSObject</code> 重载与 Foundation 引用放进 <code>#if __OBJC__</code>，让这个头文件在纯 C++ 里也能用。</li>
       </ul>
     </li>
-    <li><strong>测试</strong>：Objective-C++ 写的 XCTest 目标 <code>STUFoundationTests</code>，覆盖每个搬入的类型的基本行为（目前这些代码没有任何直接测试）。</li>
+    <li><strong>测试</strong>：Objective-C++ 写的 XCTest 目标 <code>STUFoundationTests</code>，覆盖有运行时行为的主要类型（<code>Vector</code>、<code>Array</code>、<code>Optional</code>、<code>ArrayRef</code>、<code>FunctionRef</code>、<code>ArenaAllocator</code>、<code>Range</code>、<code>UniquePtr</code>、<code>RC</code>、<code>ScopeGuard</code>、二分查找，以及 STULabel 的六个通用件），另有一个按纯 C++ 编译的文件证明这些头文件不依赖 Objective-C；类型工具与宏（<code>TypeTraits</code>、<code>Casts</code>、<code>Dollar</code> 等）只经这些测试间接编译（目前这些代码没有任何直接测试）。</li>
     <li><strong>版本</strong>：首个版本 <code>0.1.0</code>。STUTiledLayer 按「到下一个次版本为止」（<code>0.1.x</code>）依赖它，<code>0.x</code> 阶段的次版本可以带破坏性变更。</li>
     <li><strong>STUTiledLayer 改为依赖 STUFoundation</strong>：删掉 <code>STUTiledLayer/stu/</code> 里搬走的 36 个文件（通用层 33 个、module map、两个 <code>UInt</code> 兼容头文件），项目层的引用加 <code>stu/</code> 前缀，Xcode 工程加远程包依赖并提交 <code>Package.resolved</code>。项目层（<code>Rect</code>、<code>PurgeableImage</code> 等）留在原处。</li>
     <li><strong>版权</strong>：STUFoundation 的 <code>LICENSE</code> 与 <code>NOTICE</code> 沿用 STUTiledLayer 的写法，保留 Stephan Tolksdorf 的版权声明并注明派生自 STULabel。</li>
@@ -368,7 +370,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 )</code></pre>
       <ul>
         <li>头文件之间沿用 STUTiledLayer 副本里的同目录引用（<code>#include "Array.hpp"</code>），源文件靠 <code>headerSearchPath("include/stu")</code> 找到它们；使用方经 <code>publicHeadersPath</code> 写 <code>"stu/…"</code>。</li>
-        <li>不用 <code>unsafeFlags</code>：远程依赖的包不允许它。小实验里包在 Xcode 26.6 与 27.2 下都没有警告，不需要关掉 <code>-Wnullability-completeness</code>；STUTiledLayer 目标保留自己的 <code>-Wno-nullability-completeness</code>，因为项目层的头文件仍需要。</li>
+        <li>不用 <code>unsafeFlags</code>：远程依赖的包不允许它。包的源文件本身没有警告；<code>UniquePtr.hpp</code>、<code>RefCounting.hpp</code> 被引用时会触发 <code>-Wnullability-completeness</code>，在这两个头文件里局部屏蔽。STUTiledLayer 目标保留自己的 <code>-Wno-nullability-completeness</code>，因为项目层的头文件仍需要。</li>
         <li><code>.mm</code> 文件保持 <code>.mm</code>，原样搬。</li>
       </ul>
     </div>
@@ -409,7 +411,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <details>
     <summary>测试</summary>
     <div class="details-body">
-      <p><code>Tests/STUFoundationTests/</code> 下每个类型一个 <code>.mm</code> 文件，<code>XCTestCase</code> 子类，直接用 C++ 调用：</p>
+      <p><code>Tests/STUFoundationTests/</code> 下每个被测类型一个 <code>.mm</code> 文件，<code>XCTestCase</code> 子类，直接用 C++ 调用；<code>PlainCPlusPlusUsage.cpp</code> 按纯 C++ 编译、在里面使用 <code>HashTable</code>，由 <code>HashTableTests</code> 调用：</p>
 <pre><code><span class="token-macro">#import</span> <span class="token-string">&lt;XCTest/XCTest.h&gt;</span>
 
 <span class="token-macro">#include</span> <span class="token-string">"stu/Vector.hpp"</span>
@@ -443,7 +445,7 @@ XCSwiftPackageProductDependency STUFoundation  → STUTiledLayer target packageP
   </details>
   <div class="callout callout-warning">
     <p class="callout-title">已知限制</p>
-    <p>同一个 App 里如果有两个各自内嵌 STUFoundation 的二进制库（比如以后 STULabel 也改成依赖它并以二进制分发），<code>stu::detail::throwBadAlloc</code>、<code>stu_assertion_failed</code>、<code>Vector</code> 的扩容函数等非内联符号会重复定义，链接失败。目前只有 STUTiledLayer 使用它，不会发生。真遇到时的办法（按版本加 inline namespace，或把这些符号设为隐藏）记为后续项。</p>
+    <p>STUTiledLayer 的 xcframework 里有一份 STUFoundation。App 若同时直接依赖 STUFoundation，版本相同时能正常链接；用 <code>-all_load</code> / <code>-force_load</code> 链接时两份都被载入，报重复符号。第 1 轮自审后用实验确认过：一个同时依赖 <code>STUFoundation 0.1.0</code> 与本地 xcframework 的可执行包，正常链接退出码 0、运行输出 <code>drawing block calls: 7, helper count: 100</code>；加 <code>-Xlinker -all_load</code> 后链接失败，报 <code>duplicate symbol '_stu_assertion_failed'</code>、<code>'stu::detail::throwBadAlloc()'</code>、<code>'stu::detail::throwBadOptionalAccess()'</code>、<code>'stu::BadOptionalAccess::what() const'</code>、<code>'stu::IntervalSearchTable::indexRange(stu::Range&lt;float&gt;) const'</code>。版本不同时内联模板来自两个版本，未经实验，按不支持处理。两个各自内嵌 STUFoundation 的二进制库同时出现在一个 App 里也属于这种情况。这些限制写进了 STUFoundation 的 README；需要时的办法（按版本加 inline namespace，或把这些符号设为隐藏）记为后续项。</p>
   </div>
 </section>
 
@@ -516,48 +518,52 @@ XCSwiftPackageProductDependency STUFoundation  → STUTiledLayer target packageP
 <section id="steps">
   <h2>落地步骤</h2>
   <ol>
-    <li><strong>建 STUFoundation 包，搬入通用层</strong>（依赖：无）
+    <li><strong>建 STUFoundation 包，搬入通用层</strong>
       <ul>
-        <li>行为：<code>testAppendingBeyondTheEmbeddedCapacityKeepsEveryElement</code>；<code>testRemovingElementsShrinksTheCount</code>；<code>testOptionalWithoutValueIsFalse</code>；<code>testOptionalStoresAndReplacesItsValue</code>；<code>testArrayRefSlicesShareStorage</code>；<code>testFunctionRefCallsTheReferencedLambda</code>；<code>testArenaAllocatorReturnsAlignedMemoryAndFreesOnDestruction</code>；<code>testRangeContainsItsStartButNotItsEnd</code>；<code>testUniquePtrDestroysItsObjectOnce</code></li>
-        <li>验收：<code>queued-build swift test --scratch-path …/SwiftPM/STUFoundation</code> → 退出码 0，测试全部通过，没有 <code>warning:</code>；<code>xcodebuild build -scheme STUFoundation</code> 对 iOS、iOS 模拟器、Mac Catalyst、visionOS 都 <code>BUILD SUCCEEDED</code></li>
-        <li>证据：（实现时填）</li>
+        <li>依赖：无</li>
+        <li>行为：<code>testAppendingBeyondTheEmbeddedCapacityKeepsEveryElement</code>；<code>testRemovingElementsShrinksTheCount</code>；<code>testOptionalWithoutValueIsFalse</code>；<code>testOptionalStoresAndReplacesItsValue</code>；<code>testArrayRefSlicesShareStorage</code>；<code>testFunctionRefCallsTheReferencedLambda</code>；<code>testArenaAllocatorKeepsEarlierAllocationsValidWhenItGrows</code>；<code>testArenaAllocatorAlignsEveryAllocation</code>；<code>testRangeContainsItsStartButNotItsEnd</code>；<code>testUniquePtrDestroysItsObjectOnce</code>；第 1 轮自审补上：<code>testArrayRepeatsAValueForItsCount</code>；<code>testZeroInitializedArrayStartsWithZeros</code>；<code>testReferenceCountedPointerDestroysItsObjectWhenTheLastReferenceGoes</code>；<code>testScopeGuardRunsItsHandlerOnScopeExit</code>；<code>testDismissedScopeGuardDoesNotRunItsHandler</code>；<code>testBinarySearchFindsTheFirstIndexWhereThePredicateHolds</code>；<code>testBinarySearchReturnsTheCountWhenThePredicateNeverHolds</code></li>
+        <li>验收：<code>queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/STUFoundation</code> → 退出码 0，上述测试全部通过，构建输出没有 <code>warning:</code>；再用 <code>xcodebuild build -scheme STUFoundation</code> 分别对 <code>generic/platform=iOS</code>、<code>iOS Simulator</code>、<code>macOS,variant=Mac Catalyst</code>、<code>visionOS</code> 构建 → 都是 <code>BUILD SUCCEEDED</code></li>
+        <li>证据（已完成）：<code>queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/STUFoundation</code> → 退出码 0，<code>Executed 10 tests, with 0 failures (0 unexpected)</code>，输出里没有 <code>warning:</code>。<code>queued-build xcodebuild build -scheme STUFoundation -destination &lt;目标&gt; -derivedDataPath …/DerivedData/STUFoundation CODE_SIGNING_ALLOWED=NO</code>（Xcode 27.2）四个目标都是退出码 0、<code><strong> BUILD SUCCEEDED </strong></code>、0 条警告。第一次跑测试时引用 <code>UniquePtr.hpp</code> 的测试文件出现 11 条 <code>-Wnullability-completeness</code> 警告，在头文件里局部屏蔽后消失（见决策日志）。STUFoundation 提交 <code>feat: add the generic stu layer from STUTiledLayer</code>（本地，第 3 步推送）</li>
       </ul>
     </li>
-    <li><strong>搬入 STULabel 的其余通用件</strong>（依赖：步骤 1）
+    <li><strong>搬入 STULabel 的其余通用件</strong>
       <ul>
-        <li>行为：<code>testHashTableFindsInsertedKeys</code>；<code>testHashTableGrowsPastItsInitialCapacity</code>；<code>testThreadLocalAllocatorGivesEachThreadItsOwnArena</code>；<code>testSortedIntervalBufferMergesOverlappingIntervals</code>；<code>testIntervalSearchTableFindsTheIntervalContainingAValue</code>；<code>testAtomicEnumStoresAndLoadsTheEnum</code>；<code>testEqualValuesHashEqually</code></li>
-        <li>验收：同步骤 1 → 退出码 0，新旧测试全部通过、没有警告，四个平台都 <code>BUILD SUCCEEDED</code>；<code>grep -rn 'stu_label\|STUEdgeInsets\|Common.hpp' Sources</code> 没有输出</li>
-        <li>证据：（实现时填）</li>
+        <li>依赖：步骤 1</li>
+        <li>行为：<code>testHashTableFindsInsertedKeys</code>；<code>testHashTableGrowsPastItsInitialCapacity</code>；<code>testThreadLocalAllocatorGivesEachThreadItsOwnArena</code>；<code>testTemporaryVectorAllocatesFromTheThreadArena</code>；<code>testSortedIntervalBufferMergesOverlappingIntervals</code>；<code>testSortedIntervalBufferDiscardsEmptyIntervals</code>；<code>testIntervalSearchTableFindsTheIntervalsOverlappingARange</code>；<code>testAtomicEnumStoresAndLoadsTheEnum</code>；<code>testEqualValuesHashEqually</code>；<code>testPositiveAndNegativeZeroHashEqually</code>；<code>testDifferentValuesHashDifferently</code>；第 1 轮自审补上：<code>testHashTableWorksFromPlainCPlusPlus</code></li>
+        <li>验收：同步骤 1 的命令 → 退出码 0，新旧测试全部通过、没有警告，四个平台都 <code>BUILD SUCCEEDED</code>；<code>grep -rn 'stu_label\|STUEdgeInsets\|Common.hpp' Sources</code> 没有输出</li>
+        <li>证据（已完成）：<code>queued-build swift test --scratch-path …/SwiftPM/STUFoundation</code> → 退出码 0，<code>Executed 21 tests, with 0 failures (0 unexpected)</code>，日志里 <code>warning:</code> 为 0 条。四个目标的 <code>xcodebuild build</code> 都是退出码 0、<code><strong> BUILD SUCCEEDED </strong></code>、0 条警告。<code>grep</code> 只剩 5 行说明来源的注释（<code>AtomicEnum.hpp</code>、<code>Hash.hpp</code>、<code>ThreadLocalAllocator.hpp</code>、<code>IntervalSearchTable.hpp</code>、<code>SortedIntervalBuffer.hpp</code> 各一行），没有代码引用。第一次编译按报错补上了各文件真正用到的 <code>stu</code> 头文件（<code>IntervalSearchTable.hpp</code> 要 <code>ArrayRef.hpp</code>、<code>Range.hpp</code>，<code>Hash.hpp</code> 要 <code>Range.hpp</code>，<code>ThreadLocalAllocator.hpp</code> 要 <code>Vector.hpp</code>、<code>Parameter.hpp</code>）。STUFoundation 提交 <code>feat: add STULabel's generic hash table, arena and interval components</code>（本地）</li>
       </ul>
     </li>
-    <li><strong>发布 STUFoundation 0.1.0</strong>（依赖：步骤 2）
+    <li><strong>发布 STUFoundation 0.1.0</strong>
       <ul>
+        <li>依赖：步骤 2</li>
         <li>行为：公开仓库 <code>Mx-Iris/STUFoundation</code> 存在，<code>main</code> 与标签 <code>0.1.0</code> 指向步骤 2 的提交</li>
-        <li>验收：<code>gh repo view Mx-Iris/STUFoundation --json visibility</code> → <code>"PUBLIC"</code>；空的临时包依赖 <code>https://github.com/Mx-Iris/STUFoundation</code>（<code>from: "0.1.0"</code>），<code>queued-build swift build</code> → 退出码 0</li>
-        <li>证据：（实现时填）</li>
+        <li>验收：<code>gh repo view Mx-Iris/STUFoundation --json visibility</code> → <code>"PUBLIC"</code>；在一个空的临时目录里写一个依赖 <code>https://github.com/Mx-Iris/STUFoundation</code>（<code>from: "0.1.0"</code>）的包，<code>queued-build swift build</code> → 退出码 0（不带任何凭据拉取成功）</li>
+        <li>证据（已完成）：<code>gh repo create Mx-Iris/STUFoundation --public --source . --push</code>，再推送附注标签 <code>0.1.0</code>（指向第 2 步的提交）。<code>gh repo view Mx-Iris/STUFoundation --json visibility</code> → <code>PUBLIC</code>，默认分支 <code>main</code>。不登录访问 <code>https://github.com/Mx-Iris/STUFoundation</code> → HTTP 200；<code>GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0</code>（不读任何凭据配置）下 <code>git ls-remote … refs/tags/0.1.0</code> 能列出标签，同样环境里一个只依赖 <code>from: "0.1.0"</code>、用 <code>stu::Vector</code> 的临时包 <code>queued-build swift build</code> → 退出码 0，<code>Computed https://github.com/Mx-Iris/STUFoundation at 0.1.0</code>、<code>Build complete!</code></li>
       </ul>
     </li>
-    <li><strong>STUTiledLayer 改为依赖 STUFoundation</strong>（依赖：步骤 3）
+    <li><strong>STUTiledLayer 改为依赖 STUFoundation</strong>
       <ul>
-        <li>行为：现有 35 个测试不变且全部通过；<code>STUTiledLayer/stu/</code> 只剩项目层</li>
-        <li>验收：<code>swift-xcode-build test --scheme STUTiledLayerTests</code>（Xcode 26.6）→ 退出码 0，<code>tests: 35 passed, 0 failed</code>；iOS 模拟器 <code>BUILD SUCCEEDED</code>；<code>git ls-files STUTiledLayer/stu</code> 里没有 <code>Vector</code>、<code>Optional</code>、<code>ArrayRef</code>、<code>Allocation</code></li>
-        <li>证据：（实现时填）</li>
+        <li>依赖：步骤 3</li>
+        <li>行为：现有 35 个测试不变且全部通过（<code>STUTiledLayerTests</code>）；<code>STUTiledLayer/stu/</code> 只剩项目层</li>
+        <li>验收：<code>DEVELOPER_DIR=/Applications/Xcode-26.6.0.app/Contents/Developer queued-build swift-xcode-build test --scheme STUTiledLayerTests …</code> → 退出码 0，<code>tests: 35 passed, 0 failed</code>；iOS 模拟器构建 <code>BUILD SUCCEEDED</code>；<code>git ls-files STUTiledLayer/stu | grep -E '/(Vector|Optional|ArrayRef|Allocation)\.'</code> 没有输出</li>
+        <li>证据（已完成）：<code>DEVELOPER_DIR=/Applications/Xcode-26.6.0.app/Contents/Developer queued-build swift-xcode-build test --project STUTiledLayer.xcodeproj --scheme STUTiledLayerTests --derived-data-path …/DerivedData/STUTiledLayer-STUFoundation</code> → 退出码 0，<code><strong> TEST SUCCEEDED </strong></code>，<code>tests: 35 passed, 0 failed, 0 skipped</code>；同一 Xcode 的 iOS 模拟器构建 → 退出码 0，<code><strong> BUILD SUCCEEDED </strong></code>。<code>git ls-files</code> 检查没有输出（grep 退出码 1），<code>STUTiledLayer/stu/</code> 剩 25 个文件。删掉 36 个文件，改 10 个文件的引用。Xcode 解析出的 <code>Package.resolved</code> 锁定 <code>0.1.0</code>（<code>86c1708d38074097d8ea303b7efff34b387fce9a</code>）</li>
       </ul>
     </li>
-    <li><strong>C1 检查点：发布出去的 xcframework 仍然自带全部代码，发版环境能拉到依赖</strong>（依赖：步骤 4）
+    <li><strong>C1 检查点：发布出去的 xcframework 仍然自带全部代码，发版环境能拉到依赖</strong>
       <ul>
-        <li>验收：全新的 <code>-clonedSourcePackagesDirPath</code> 下 <code>xcodebuild -resolvePackageDependencies</code> 成功；隔离的产物目录归档 6 个平台（visionOS 用 Xcode 27.2）都成功，每个架构都有 STUFoundation 的预链接对象；只链接 xcframework 的小程序链接并运行成功；<code>Scripts/run-benchmark.sh … modes=automatic</code> 与改动前的 <code>main</code> 前后运行，「改一格」重画面积相同、耗时在噪声范围内</li>
-        <li>证据：（实现时填）</li>
+        <li>验收：用一个全新的 <code>-clonedSourcePackagesDirPath</code> 临时目录运行 <code>xcodebuild -resolvePackageDependencies</code>，确认不靠本机缓存也能拉到 STUFoundation；按 <code>Scripts/build-xcframework.sh</code> 的参数、隔离的产物目录归档 6 个平台（visionOS 用 Xcode 27.2）→ 都成功，每个架构 <code>ar -t</code> 都有 STUFoundation 的预链接对象；只链接 xcframework 的小程序链接成功并运行；<code>Scripts/run-benchmark.sh … modes=automatic</code> 与改动前的 <code>main</code> 前后运行，「改一格」的重画面积相同、耗时在噪声范围内</li>
+        <li>证据（已完成）：用 <code>-disablePackageRepositoryCache</code> 和一个空的 <code>-clonedSourcePackagesDirPath</code>、不读任何凭据配置运行 <code>xcodebuild -resolvePackageDependencies</code> → 退出码 0，<code>Fetching from https://github.com/Mx-Iris/STUFoundation</code>、<code>STUFoundation: … @ 0.1.0</code>。按 <code>Scripts/build-xcframework.sh</code> 的参数归档 6 个平台（iOS、iOS 模拟器、macOS、Mac Catalyst 用 Xcode 26.6，visionOS 两个用 Xcode 27.2）→ 都是退出码 0，<code>create-xcframework</code> 退出码 0；每个架构的归档里都有 1 个 <code>STUFoundation.o</code>，<code>nm -gU</code> 都能看到 <code>throwBadAlloc</code>。visionOS 两次归档有 6 条 <code>-Wunused-result</code> 警告，都在 <code>STUTiledLayer.mm:1285</code> 与 <code>:1558</code> 没改过的原子读取上，是 Xcode 27.2 的新检查，与本改动无关（后续项）。只链接新 xcframework 的小程序 → 链接退出码 0，运行输出 <code>drawing block calls: 7</code>。基准 <code>Scripts/run-benchmark.sh … modes=automatic</code>（Xcode 26.6）先在改动前的 <code>main</code> 上、紧接着在功能分支上运行，1 分钟负载 5.7 与 4.2：两次退出码 0；确定性指标完全相同（「改一格」重画 <code>1.0 cells</code>，三种速度的预渲染调用 10 / 36 / 110 次，同步绘制 0 屏）；耗时在噪声范围内，例如首帧轻内容 15.01 → 13.94 ms、重内容 38.00 → 36.04 ms，「改一格」轻内容 2.56 → 1.43 ms、重内容 1.43 → 1.67 ms</li>
       </ul>
     </li>
   </ol>
-  <p>收尾时判断两件事并写进决策日志：要不要配套文档（STUFoundation 的 README 是否足够）；有没有新术语要登记（项目没有术语表）。</p>
+  <p><strong>收尾时必须判断两件事</strong>（写进决策日志）：要不要配套文档（STUFoundation 的 README 是否足够）；有没有新术语要登记（项目没有术语表）。</p>
 </section>
 
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>6 条，最近一条：名称、版本与位置</summary>
+    <summary>14 条，最近一条：第 1 轮自审</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -569,6 +575,14 @@ XCSwiftPackageProductDependency STUFoundation  → STUTiledLayer target packageP
           <tr><td class="numeric">2026-12-08</td><td>澄清提问</td><td>用户选定：独立的公开仓库；除了通用层，再加 STULabel 的其余通用件；原样搬；保留命名空间 <code>stu</code> 与宏前缀 <code>STU_</code></td></tr>
           <tr><td class="numeric">2026-12-08</td><td>通用件改用 <code>stu</code> 命名空间</td><td>提问后查到 STULabel 的其余通用件都在 <code>stu_label</code> 里，并经 <code>Common.hpp</code> 依赖 UIKit/AppKit 与 STULabel 的平台适配代码，<code>Hash.hpp</code> 还引用 STULabel 的公开类型 <code>STUEdgeInsets</code>。原样搬会把这些依赖一起带进基础库，所以只做最小改动：命名空间改成 <code>stu</code>、<code>Common.hpp</code> 换成具体头文件、删掉 <code>STUEdgeInsets</code> 重载，其余代码不动</td></tr>
           <tr><td class="numeric">2026-12-08</td><td>名称、版本与位置</td><td>库名 <code>STUFoundation</code>，仓库 <code>Mx-Iris/STUFoundation</code>，本地放在 <code>Personal/Library/Multi/STUFoundation</code>；首版 <code>0.1.0</code>，STUTiledLayer 只接受 <code>0.1.x</code>；提案放在 STUTiledLayer 的 <code>docs/superpowers/specs/</code>，因为它也改 STUTiledLayer，而新库还不存在</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>Accepted</td><td>用户批准，开始实现。在当前会话里实现，照提案跑验收并写证据</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>In Progress</td><td>STUTiledLayer 的功能分支 <code>feature/stu-foundation</code>（worktree <code>.worktrees/STUTiledLayer-STUFoundation</code>）记录提案与第 4 步；STUFoundation 新仓库直接在 <code>main</code> 上提交</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>第 1 步：屏蔽两个头文件里的可空性警告</td><td><code>UniquePtr.hpp</code>、<code>RefCounting.hpp</code> 带有 <code>__nonnull</code> 标注，任何引用它们的文件都会因其余指针没有标注而收到 <code>-Wnullability-completeness</code> 警告。STULabel 与 STUTiledLayer 是在整个工程关掉这个警告；基础库没法替使用方关，<code>unsafeFlags</code> 又不能用于远程依赖，所以在这两个头文件内用 <code>#pragma clang diagnostic push/ignored/pop</code> 局部屏蔽，并加一行以 <code>STUFoundation:</code> 开头的注释说明原因。这是除 <code>Ref.hpp</code> 之外仅有的代码改动</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>第 1 步：测试的调整</td><td><code>ArenaAllocator</code> 释放内存的时机从公开接口观察不到，把原定的一个测试改成两个可观察的行为：扩容后早先分配的内存仍然有效、每次分配都满足对齐。写测试时发现 <code>stu::Vector</code> 的内联容量必须是奇数（<code>static_assert(capacity &gt; 0 &amp;&amp; capacity%2 == 1)</code>），已写进 STUFoundation 的 README</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>第 2 步：<code>NSObject</code> 哈希重载只在 Objective-C++ 里提供</td><td><code>Hash.hpp</code> 原本经 <code>Common.hpp</code> 总是引入 Foundation，换成具体头文件后要么让每个使用者都变成 Objective-C++，要么把 <code>NSObject</code> 重载与 Foundation 引用放进 <code>#if __OBJC__</code>。选后者，<code>HashTable</code> 因此在纯 C++ 里也能用</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>第 2 步：测试的调整</td><td>原定的 <code>testIntervalSearchTableFindsTheIntervalContainingAValue</code> 改为 <code>…FindsTheIntervalsOverlappingARange</code>，因为 <code>indexRange</code> 查的是与一个范围重叠的区间；另补了线程 arena 上的 <code>TempVector</code>、空区间被丢弃、<code>+0</code> 与 <code>-0</code> 哈希相同、不同值哈希不同四个测试</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>第 4 步：放行 <code>Package.resolved</code></td><td>仓库的 <code>.gitignore</code> 原本忽略整个 <code>project.xcworkspace</code>，提案计划提交的 <code>Package.resolved</code> 因此进不了仓库。改成忽略工作区里的其余内容、只放行 <code>xcshareddata/swiftpm/Package.resolved</code>，而不是用 <code>git add -f</code> 强行加入，免得以后有人看不出这个文件为什么被跟踪</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>第 1 轮自审</td><td>8 条发现（3 条一般、5 条建议），全部处理，没有拒绝的。STUFoundation 的 <code>CLAUDE.md</code> 与 README 原说代码「原样保留」、改动都有 <code>STUFoundation:</code> 注释，与 <code>stu_label</code> → <code>stu</code> 的改名不符：改写规则并在每个改过的 STULabel 文件里补上注释，<code>NOTICE</code> 同步。提案说「覆盖每个搬入的类型」言过其实：补上 <code>Array</code>、<code>RC</code>、<code>ScopeGuard</code>、二分查找的测试，并把说法改成覆盖有运行时行为的主要类型。已知限制漏了「App 直接依赖 STUFoundation、又链接自带它的 xcframework」：做链接实验确认版本相同时正常、<code>-all_load</code> 时重复符号，写进提案与 STUFoundation 的 README。另补一个按纯 C++ 编译的测试文件证明 <code>HashTable</code> 不需要 Objective-C，修正 STUTiledLayer <code>CLAUDE.md</code> 里 <code>-Wno-nullability-completeness</code> 的说明、步骤 2 证据里的注释行数和 README 的头文件清单，网页版按当前提案更新。STUFoundation 的这些修改只涉及测试、注释与文档，推送到 <code>main</code>，不另打版本号</td></tr>
         </tbody>
       </table>
       </div>

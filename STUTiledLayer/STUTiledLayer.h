@@ -58,10 +58,11 @@ STU_EXPORT
 ///
 /// The rect is rounded out to whole pixels; include every area whose appearance changed, such as
 /// strokes and antialiased edges. Tiles in the visible area keep their cached pixels outside the
-/// rect, and the drawing block is called only for the part of the rect inside each tile; several
-/// invalidations of one tile before the next display are drawn as the smallest rect containing
-/// them. A tile becomes stale as a whole when that rect covers at least half of it. Other cached
-/// tiles overlapping the rect are discarded and drawn again when they are needed.
+/// rect, and the drawing block is called only for the part of the rect inside each tile. Separate
+/// rects invalidated in one tile before the next display are drawn separately; overlapping or
+/// touching rects, and more than four separate ones, are combined into the smallest rect
+/// containing them. A tile is drawn again as a whole when its stale area covers at least half of
+/// it. Other cached tiles overlapping the rect are discarded and drawn again when they are needed.
 - (void)setNeedsRedrawInRect:(CGRect)rect;
 
 /// Moves cached content from sourceRectangle by offset, redrawing uncovered or uncached tiles.

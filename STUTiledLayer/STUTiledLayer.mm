@@ -344,7 +344,7 @@ public:
       }
       for (Tile* const tile : displayTiles) {
         if (tile->hasDirtyFrame()) {
-          tile->dirtyFrame_ = {};
+          tile->clearDirtyFrames();
           tile->clearLayerImage();
         }
         tile->setLayerImage();
@@ -1032,7 +1032,7 @@ private:
     Tile* const tile = spareTiles_.isEmpty() ? mallocNew<Tile>().toRawPointer()
                      : spareTiles_.popLast();
     tile->location_ = location;
-    tile->dirtyFrame_ = {};
+    tile->clearDirtyFrames();
     auto frame = Rect{{location.x*tileSize_.width, location.y*tileSize_.height}, tileSize_};
     frame.x.end = min(frame.x.end, size_.width);
     frame.y.end = min(frame.y.end, size_.height);
@@ -1048,7 +1048,7 @@ private:
     tile.layer_ = nil;
     if (tile.hasDirtyFrame()) {
       // Only a tile with a layer can be redrawn partially; drop the partly stale image.
-      tile.dirtyFrame_ = {};
+      tile.clearDirtyFrames();
       tile.image_ = PurgeableImage();
     }
   }
@@ -1331,9 +1331,11 @@ private:
     /// Must only be accessed from the TiledLayer if task is null.
     PurgeableImage image_;
     bool layerHasImage_;
-    /// The part of the frame, in layer pixels, whose cached pixels are stale. Only a tile whose
-    /// layer displays its image can have one; empty otherwise.
-    Rect<SInt> dirtyFrame_;
+    static constexpr Int maximumDirtyFrameCount = 4;
+    /// Disjoint parts of the frame, in layer pixels, whose cached pixels are stale. Only a tile
+    /// whose layer displays its image can have them.
+    Rect<SInt> dirtyFrames_[maximumDirtyFrameCount];
+    UInt8 dirtyFrameCount_;
     CancellationFlag isCancelled_;
     std::atomic<Status> status_{Status::notUsedByTask};
     std::atomic<SInt> neededArea_{};
@@ -1370,7 +1372,11 @@ private:
     }
 
     bool hasDirtyFrame() const {
-      return !dirtyFrame_.isEmpty();
+      return dirtyFrameCount_ != 0;
+    }
+
+    void clearDirtyFrames() {
+      dirtyFrameCount_ = 0;
     }
 
     /// Whether the stale part of the image can be redrawn on its own: the layer shows a complete
@@ -1379,37 +1385,76 @@ private:
       return layer_ && layerHasImage_ && !task_;
     }
 
-    /// Marks the part of `pixelRectangle` inside the frame as stale. Returns false, without
-    /// changing anything, if the stale part would cover at least half of the tile; redrawing the
-    /// whole tile is cheaper then.
+    /// Marks the part of `pixelRectangle` inside the frame as stale. Stale parts that overlap or
+    /// touch are combined; separate parts stay separate, so that distant edits do not redraw what
+    /// lies between them, up to maximumDirtyFrameCount parts. Returns false, without changing
+    /// anything, if the stale parts would cover at least half of the tile; redrawing the whole tile
+    /// is cheaper then.
     [[nodiscard]]
     bool tryAddDirtyFrame(Rect<SInt> pixelRectangle) {
       STU_DEBUG_ASSERT(canRedrawPartially());
-      Rect<SInt> dirtyFrame = pixelRectangle.intersection(frame_);
-      if (dirtyFrame.isEmpty()) return true;
-      if (hasDirtyFrame()) {
-        dirtyFrame = dirtyFrame.convexHull(dirtyFrame_);
+      Rect<SInt> addedFrame = pixelRectangle.intersection(frame_);
+      if (addedFrame.isEmpty()) return true;
+      Rect<SInt> frames[maximumDirtyFrameCount + 1];
+      Int frameCount = 0;
+      for (Int frameIndex = 0; frameIndex < dirtyFrameCount_; ++frameIndex) {
+        frames[frameCount++] = dirtyFrames_[frameIndex];
       }
-      const Int64 dirtyArea = Int64{dirtyFrame.width()}*dirtyFrame.height();
+      // A combined frame can reach further frames, so repeat until nothing is combined.
+      for (bool didCombine = true; didCombine;) {
+        didCombine = false;
+        for (Int frameIndex = 0; frameIndex < frameCount; ++frameIndex) {
+          if (!overlapsOrTouches(frames[frameIndex], addedFrame)) continue;
+          addedFrame = addedFrame.convexHull(frames[frameIndex]);
+          frames[frameIndex] = frames[--frameCount];
+          didCombine = true;
+          break;
+        }
+      }
+      frames[frameCount++] = addedFrame;
+      if (frameCount > maximumDirtyFrameCount) {
+        // Too many separate parts: draw the smallest rectangle containing all of them.
+        for (Int frameIndex = 1; frameIndex < frameCount; ++frameIndex) {
+          frames[0] = frames[0].convexHull(frames[frameIndex]);
+        }
+        frameCount = 1;
+      }
+      Int64 dirtyArea = 0;
+      for (Int frameIndex = 0; frameIndex < frameCount; ++frameIndex) {
+        dirtyArea += Int64{frames[frameIndex].width()}*frames[frameIndex].height();
+      }
       const Int64 frameArea = Int64{frame_.width()}*frame_.height();
       if (2*dirtyArea >= frameArea) return false;
-      dirtyFrame_ = dirtyFrame;
+      for (Int frameIndex = 0; frameIndex < frameCount; ++frameIndex) {
+        dirtyFrames_[frameIndex] = frames[frameIndex];
+      }
+      dirtyFrameCount_ = narrow_cast<UInt8>(frameCount);
       return true;
     }
 
-    /// Replaces the image with a copy whose dirty frame is drawn again. Returns false if the
-    /// cached pixels are unavailable; the caller must then render the whole tile.
+    static bool overlapsOrTouches(Rect<SInt> first, Rect<SInt> second) {
+      return first.x.start <= second.x.end && second.x.start <= first.x.end
+          && first.y.start <= second.y.end && second.y.start <= first.y.end;
+    }
+
+    /// Replaces the image with a copy whose dirty frames are drawn again, one drawing call per
+    /// frame. Returns false if the cached pixels are unavailable; the caller must then render the
+    /// whole tile.
     [[nodiscard]]
     bool renderDirtyFrame(CGFloat scale, CGFloat inverseScale, DrawingBlock drawingBlock) {
       STU_DEBUG_ASSERT(hasDirtyFrame());
       const auto frame = Rect<CGFloat>{frame_};
-      const CGRect dirtyRectangle = Rect<CGFloat>{dirtyFrame_}*inverseScale;
       PurgeableImage image = PurgeableImage::copyingPixels(image_, [&](CGContext* const context) {
         CGContextConcatCTM(context, CGAffineTransform{.a = scale, .d = -scale,
                                                       .tx = -frame.x.start, .ty = frame.y.end});
-        CGContextClipToRect(context, dirtyRectangle);
-        CGContextClearRect(context, dirtyRectangle);
-        drawingBlock(context, dirtyRectangle, &isCancelled_);
+        for (Int frameIndex = 0; frameIndex < dirtyFrameCount_; ++frameIndex) {
+          const CGRect dirtyRectangle = Rect<CGFloat>{dirtyFrames_[frameIndex]}*inverseScale;
+          CGContextSaveGState(context);
+          CGContextClipToRect(context, dirtyRectangle);
+          CGContextClearRect(context, dirtyRectangle);
+          drawingBlock(context, dirtyRectangle, &isCancelled_);
+          CGContextRestoreGState(context);
+        }
       });
       if (!image) return false;
       image_ = std::move(image);
@@ -1499,7 +1544,7 @@ private:
       isCancelled_.clear();
       clearLayerImage();
       image_ = PurgeableImage();
-      dirtyFrame_ = {};
+      dirtyFrameCount_ = 0;
     }
 
   private:

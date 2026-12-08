@@ -21,6 +21,11 @@ final class DrawingRecorder: @unchecked Sendable {
         }
     }
 
+    /// The rectangles passed to the drawing block since the last image replacement.
+    var drawnRectangles: [CGRect] {
+        accessQueue.sync { drawingRectangles }
+    }
+
     func replaceImage(_ image: CGImage) {
         accessQueue.sync(flags: .barrier) {
             self.image = image

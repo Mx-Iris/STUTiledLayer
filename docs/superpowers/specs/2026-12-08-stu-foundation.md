@@ -319,7 +319,7 @@ STUFoundation 是新库，从 `0.1.0` 起步，`0.x` 期间次版本可以带破
    - 依赖：步骤 2
    - 行为：公开仓库 `Mx-Iris/STUFoundation` 存在，`main` 与标签 `0.1.0` 指向步骤 2 的提交
    - 验收：`gh repo view Mx-Iris/STUFoundation --json visibility` → `"PUBLIC"`；在一个空的临时目录里写一个依赖 `https://github.com/Mx-Iris/STUFoundation`（`from: "0.1.0"`）的包，`queued-build swift build` → 退出码 0（不带任何凭据拉取成功）
-   - 证据：（实现时填）
+   - 证据（已完成）：`gh repo create Mx-Iris/STUFoundation --public --source . --push`，再推送附注标签 `0.1.0`（指向第 2 步的提交）。`gh repo view Mx-Iris/STUFoundation --json visibility` → `PUBLIC`，默认分支 `main`。不登录访问 `https://github.com/Mx-Iris/STUFoundation` → HTTP 200；`GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0`（不读任何凭据配置）下 `git ls-remote … refs/tags/0.1.0` 能列出标签，同样环境里一个只依赖 `from: "0.1.0"`、用 `stu::Vector` 的临时包 `queued-build swift build` → 退出码 0，`Computed https://github.com/Mx-Iris/STUFoundation at 0.1.0`、`Build complete!`
 4. **STUTiledLayer 改为依赖 STUFoundation** —— STUTiledLayer 表全部
    - 依赖：步骤 3
    - 行为：现有 35 个测试不变且全部通过（`STUTiledLayerTests`）；`STUTiledLayer/stu/` 只剩项目层

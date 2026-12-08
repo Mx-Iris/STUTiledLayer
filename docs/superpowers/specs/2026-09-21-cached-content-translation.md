@@ -1,8 +1,8 @@
-# Draft - 搬移内容时复用 tile 缓存
+# 搬移内容时复用 tile 缓存
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **创建日期**: 2026-09-21
-- **最后更新**: 2026-09-21
+- **最后更新**: 2026-12-08
 - **项目类型**: library
 
 ## 摘要
@@ -32,3 +32,4 @@
 | 2026-09-21 | 保留原始验证产物 | XcodeBuildMCP CLI 已用于构建和多轮测试，但会自动删除 `.xcresult`；最终使用隔离目录中的 `xcodebuild`，先保存原始退出码再经 `xcsift` 展示诊断。日志：`/tmp/codex/STUTiledLayerValidation/ContentTranslation-Verified.log`；结果：`/tmp/codex/STUTiledLayerValidation/ContentTranslation-Verified.xcresult`。 |
 | 2026-09-21 | 测试运行环境与部署范围 | 当前测试工具链的 XCTest / Swift Testing 运行库要求 macOS 14，仅新增测试 Target 采用此下限，框架部署目标保持不变。 |
 | 2026-09-21 | 文档同步判断 | 已在 README 说明调用顺序、坐标、回退、线程和发版边界，并更新项目指南与文档索引。README 已承担接口使用指南，无需另建实现说明；没有引入需单独登记的新术语。面积预算证明减少绘制工作，不等同于真实业务耗时基准。 |
+| 2026-12-08 | 状态更新为 Implemented | 实现于 2026-12-07 经用户同意作为单独提交进入 `main`，2026-12-08 随渲染性能改进一起推送。测试 target 此后扩充为 35 个测试，在 Xcode 26.6 上全部通过。项目的设计文档按日期命名、不编号，标题去掉 Draft 前缀。FormMaster 接入与二进制发布仍是后续项。 |

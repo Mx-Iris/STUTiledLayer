@@ -4,7 +4,7 @@
 
 #import "Rect.hpp"
 
-#import "FunctionRef.hpp"
+#import "stu/FunctionRef.hpp"
 
 namespace stu_label {
 

@@ -17,7 +17,7 @@
 #include <atomic>
 #include <cmath>
 
-#include "DefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h"
+#include "stu/DefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h"
 #import "STUScreen.h"
 #if TARGET_OS_OSX
 #import "stu/STUMemoryPressureMonitor.h"

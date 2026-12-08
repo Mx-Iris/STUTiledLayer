@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		413FC533A7A66E5E17D873ED /* STUTiledLayer.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E95F0C762D8BC6C500C3A78F /* STUTiledLayer.framework */; };
 		EA210001000000000000000C /* STUTiledLayer.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E95F0C762D8BC6C500C3A78F /* STUTiledLayer.framework */; };
+		8034DD22930750B1BCA4BC6A /* STUFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = 972EC536384914BBBF6B8F31 /* STUFoundation */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -91,6 +92,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8034DD22930750B1BCA4BC6A /* STUFoundation in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -179,6 +181,7 @@
 			);
 			name = STUTiledLayer;
 			packageProductDependencies = (
+				972EC536384914BBBF6B8F31 /* STUFoundation */,
 			);
 			productName = STUTiledLayer;
 			productReference = E95F0C762D8BC6C500C3A78F /* STUTiledLayer.framework */;
@@ -228,6 +231,9 @@
 			);
 			mainGroup = E95F0C6C2D8BC6C500C3A78F;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				46A80B3C247ECD0531F7895F /* XCRemoteSwiftPackageReference "STUFoundation" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = E95F0C772D8BC6C500C3A78F /* Products */;
 			projectDirPath = "";
@@ -665,6 +671,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		46A80B3C247ECD0531F7895F /* XCRemoteSwiftPackageReference "STUFoundation" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Mx-Iris/STUFoundation";
+			requirement = {
+				kind = upToNextMinorVersion;
+				minimumVersion = 0.1.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		972EC536384914BBBF6B8F31 /* STUFoundation */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 46A80B3C247ECD0531F7895F /* XCRemoteSwiftPackageReference "STUFoundation" */;
+			productName = STUFoundation;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = E95F0C6D2D8BC6C500C3A78F /* Project object */;
 }

@@ -1,0 +1,15 @@
+{
+  "originHash" : "d686181873ccdbb5fc0e9cdca669ab3a4a361d335fe5d0392a65ddb9f67f787d",
+  "pins" : [
+    {
+      "identity" : "stufoundation",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Mx-Iris/STUFoundation",
+      "state" : {
+        "revision" : "86c1708d38074097d8ea303b7efff34b387fce9a",
+        "version" : "0.1.0"
+      }
+    }
+  ],
+  "version" : 3
+}

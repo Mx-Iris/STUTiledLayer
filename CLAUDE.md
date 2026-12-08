@@ -73,7 +73,27 @@ The public `STUTiledLayer` class is a thin Objective-C shell. All logic lives in
 - **Rendering flow**: `layoutSublayers` → `TiledLayer::layout()` (compute visible rect, schedule async pre-renders) → `display` → `TiledLayer::display()` (sync-render remaining visible tiles via `dispatch_apply`)
 - Pre-rendering uses `QOS_CLASS_USER_INITIATED` queue with up to 2–4 concurrent tasks (half the processors). It fills the sector ahead of the last scroll direction, also after `display()` and after each task finishes, so it continues when scrolling stops until that sector is complete. Invalidation, memory release and tile resizing clear the remembered direction, so prerendering resumes with the next scroll
 
+### Generic C++ support code: the STUFoundation package
+
+The generic `stu` layer (`Vector`, `Optional`, `ArrayRef`, `FunctionRef`,
+`ArenaAllocator`, `Assert.h`, `Config.h`, …) is not in this repository. It comes from
+the public Swift package [STUFoundation](https://github.com/Mx-Iris/STUFoundation)
+(`upToNextMinorVersion` from 0.1.0, pinned in
+`STUTiledLayer.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`),
+which the `STUTiledLayer` target links. Include its headers with the `stu/` prefix
+(`#import "stu/Vector.hpp"`): bare names only resolve for this target's own headers
+through Xcode's header map. Xcode prelinks the package into one object inside the static
+framework, so the xcframework needs no extra dependency. Change generic code in
+STUFoundation, publish a new version, then update the pin here; to work on both at
+once, add a local STUFoundation checkout to the project (Xcode prefers a local package
+with the same name). The proposal is `docs/superpowers/specs/2026-12-08-stu-foundation.md`.
+
 ### Key support files under `STUTiledLayer/stu/`
+
+`STUTiledLayer/stu/` only holds the project layer (namespace `stu_label`): geometry on
+CoreGraphics types (`Rect.hpp`, `CoreGraphicsUtils`), `PurgeableImage`,
+`LayerVisibleBoundsObserver`, `CancellationFlag`, `Once`, `InputClamping` and the
+platform helpers below.
 
 - **`PurgeableImage.hpp/.mm`** — `NSPurgeableData`-backed pixel storage; tiles auto-evict under memory pressure
 - **`LayerVisibleBoundsObserver.hpp/.mm`** — KVO-based visible-bounds tracking that triggers pre-rendering
@@ -86,7 +106,7 @@ The public `STUTiledLayer` class is a thin Objective-C shell. All logic lives in
 - ARC enabled globally except `STUObjCRuntimeWrappers-no-ARC.m`
 - `BUILD_LIBRARY_FOR_DISTRIBUTION = YES` (ABI-stable framework)
 - `Config.xcconfig` lists extra warning flags but is **not** wired up as a base configuration; the internal `stu` C++ headers' `-Wnullability-completeness` warnings are silenced via the target's `WARNING_CFLAGS` build setting (`$(inherited) -Wno-nullability-completeness`)
-- `stu/module.modulemap` defines the internal `stu` Clang module
+- The `stu`, `stu_config` and `stu_assert` Clang modules come from STUFoundation's module map
 - `STUMemoryPressureMonitor.m` is compiled only for native macOS. Screen categories live with the referenced functions in `STUMainScreenProperties.m`, and the AppKit animation category lives in `CoreAnimationUtils.mm`, so static linking retains them without category-only archive members.
 
 ## API Surface

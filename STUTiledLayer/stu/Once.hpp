@@ -1,6 +1,6 @@
 // Copyright 2017 Stephan Tolksdorf
 
-#import "TypeTraits.hpp"
+#import "stu/TypeTraits.hpp"
 
 #import <dispatch/dispatch.h>
 

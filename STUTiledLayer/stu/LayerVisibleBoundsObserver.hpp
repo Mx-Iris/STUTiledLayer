@@ -4,9 +4,9 @@
 #import "Once.hpp"
 #import "Unretained.hpp"
 
-#import "Vector.hpp"
+#import "stu/Vector.hpp"
 
-#include "DefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h"
+#include "stu/DefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h"
 #import "STUScreen.h"
 namespace stu_label {
 
@@ -128,4 +128,4 @@ private:
 
 } // namespace stu_label
 
-#include "UndefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h"
+#include "stu/UndefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h"

@@ -10,10 +10,10 @@
   #error NDEBUG is defined. Do you really want to disable all runtime bounds checking in STULabel?
 #endif
 
-#import "ArrayRef.hpp"
-#import "NSFoundationSupport.hpp"
-#import "Optional.hpp"
-#import "OptionsEnum.hpp"
+#import "stu/ArrayRef.hpp"
+#import "stu/NSFoundationSupport.hpp"
+#import "stu/Optional.hpp"
+#import "stu/OptionsEnum.hpp"
 
 #import <CoreFoundation/CoreFoundation.h>
 #import <CoreGraphics/CoreGraphics.h>

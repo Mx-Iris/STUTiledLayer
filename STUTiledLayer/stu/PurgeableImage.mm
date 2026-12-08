@@ -2,7 +2,7 @@
 
 #import "PurgeableImage.hpp"
 
-#include "DefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h"
+#include "stu/DefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h"
 
 namespace stu_label {
 

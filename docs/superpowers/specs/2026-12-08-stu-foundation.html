@@ -316,7 +316,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     </li>
     <li><strong>测试</strong>：Objective-C++ 写的 XCTest 目标 <code>STUFoundationTests</code>，覆盖每个搬入的类型的基本行为（目前这些代码没有任何直接测试）。</li>
     <li><strong>版本</strong>：首个版本 <code>0.1.0</code>。STUTiledLayer 按「到下一个次版本为止」（<code>0.1.x</code>）依赖它，<code>0.x</code> 阶段的次版本可以带破坏性变更。</li>
-    <li><strong>STUTiledLayer 改为依赖 STUFoundation</strong>：删掉 <code>STUTiledLayer/stu/</code> 里搬走的 35 个文件，项目层的引用加 <code>stu/</code> 前缀，Xcode 工程加远程包依赖并提交 <code>Package.resolved</code>。项目层（<code>Rect</code>、<code>PurgeableImage</code> 等）留在原处。</li>
+    <li><strong>STUTiledLayer 改为依赖 STUFoundation</strong>：删掉 <code>STUTiledLayer/stu/</code> 里搬走的 36 个文件（通用层 33 个、module map、两个 <code>UInt</code> 兼容头文件），项目层的引用加 <code>stu/</code> 前缀，Xcode 工程加远程包依赖并提交 <code>Package.resolved</code>。项目层（<code>Rect</code>、<code>PurgeableImage</code> 等）留在原处。</li>
     <li><strong>版权</strong>：STUFoundation 的 <code>LICENSE</code> 与 <code>NOTICE</code> 沿用 STUTiledLayer 的写法，保留 Stephan Tolksdorf 的版权声明并注明派生自 STULabel。</li>
   </ol>
   <h3>非目标</h3>

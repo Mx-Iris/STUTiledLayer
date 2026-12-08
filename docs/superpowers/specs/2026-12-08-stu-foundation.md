@@ -69,7 +69,7 @@
    - STULabel 其余通用件 10 个文件与 `stu_lldb_formatters.py`。为了脱离 STULabel，只做四类最小改动：`stu_label` 改成 `stu`（命名空间与限定名）；`#import "Common.hpp"` 换成实际用到的 `stu` 头文件与系统头文件（`Hash.hpp`、`SortedIntervalBuffer.hpp` 需要 CoreGraphics）；删除 `Hash.hpp` 里 `STUEdgeInsets` 的哈希重载；`Hash.hpp` 的 `NSObject` 重载与 Foundation 引用放进 `#if __OBJC__`，让这个头文件在纯 C++ 里也能用。
 3. **测试**：Objective-C++ 写的 XCTest 目标 `STUFoundationTests`，覆盖每个搬入的类型的基本行为（目前这些代码没有任何直接测试）。
 4. **版本**：首个版本 `0.1.0`。STUTiledLayer 按「到下一个次版本为止」（`0.1.x`）依赖它，`0.x` 阶段的次版本可以带破坏性变更。
-5. **STUTiledLayer 改为依赖 STUFoundation**：删掉 `STUTiledLayer/stu/` 里搬走的 35 个文件，项目层的引用加 `stu/` 前缀，Xcode 工程加远程包依赖并提交 `Package.resolved`。项目层（`Rect`、`PurgeableImage` 等）留在原处。
+5. **STUTiledLayer 改为依赖 STUFoundation**：删掉 `STUTiledLayer/stu/` 里搬走的 36 个文件（通用层 33 个、module map、两个 `UInt` 兼容头文件），项目层的引用加 `stu/` 前缀，Xcode 工程加远程包依赖并提交 `Package.resolved`。项目层（`Rect`、`PurgeableImage` 等）留在原处。
 6. **版权**：STUFoundation 的 `LICENSE` 与 `NOTICE` 沿用 STUTiledLayer 的写法，保留 Stephan Tolksdorf 的版权声明并注明派生自 STULabel。
 
 ### 非目标
@@ -110,6 +110,7 @@ STUTiledLayer 仓库：
 | `STUTiledLayer/STUTiledLayer.mm`、`stu/InputClamping.hpp`、`stu/LayerVisibleBoundsObserver.hpp`、`stu/PurgeableImage.mm` | 修改 | `UInt` 兼容头文件改成 `"stu/…"` | 包里的头文件不在 Xcode 的 header map 里 | 4 |
 | `STUTiledLayer.xcodeproj/project.pbxproj` | 修改 | 加 `XCRemoteSwiftPackageReference`（`https://github.com/Mx-Iris/STUFoundation`，`upToNextMinorVersion` 从 `0.1.0`）与 `STUTiledLayer` 目标的产品依赖 | 改为依赖包 | 4 |
 | `STUTiledLayer.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` | 新增 | 锁定 STUFoundation 版本 | 发版构建可复现 | 4 |
+| `.gitignore` | 修改 | 原来整个忽略 `project.xcworkspace`，改为只放行其中的 `xcshareddata/swiftpm/Package.resolved` | 否则 `Package.resolved` 提交不进来 | 4 |
 | `CLAUDE.md` | 修改 | 「Key support files」与「Language & build details」改成通用层来自 STUFoundation，`stu/` 只剩项目层 | 防止 agent 以为基础代码还在本仓库 | 4 |
 | `README.md` | 修改 | 从源码构建需要拉取 STUFoundation | 使用方须知 | 4 |
 | `docs/superpowers/specs/2026-12-08-stu-foundation.md` / `.html`、`docs/README.md` | 新增 / 修改 | 本提案与索引 | 文档 | 0 |
@@ -324,7 +325,7 @@ STUFoundation 是新库，从 `0.1.0` 起步，`0.x` 期间次版本可以带破
    - 依赖：步骤 3
    - 行为：现有 35 个测试不变且全部通过（`STUTiledLayerTests`）；`STUTiledLayer/stu/` 只剩项目层
    - 验收：`DEVELOPER_DIR=/Applications/Xcode-26.6.0.app/Contents/Developer queued-build swift-xcode-build test --scheme STUTiledLayerTests …` → 退出码 0，`tests: 35 passed, 0 failed`；iOS 模拟器构建 `BUILD SUCCEEDED`；`git ls-files STUTiledLayer/stu | grep -E '/(Vector|Optional|ArrayRef|Allocation)\.'` 没有输出
-   - 证据：（实现时填）
+   - 证据（已完成）：`DEVELOPER_DIR=/Applications/Xcode-26.6.0.app/Contents/Developer queued-build swift-xcode-build test --project STUTiledLayer.xcodeproj --scheme STUTiledLayerTests --derived-data-path …/DerivedData/STUTiledLayer-STUFoundation` → 退出码 0，`** TEST SUCCEEDED **`，`tests: 35 passed, 0 failed, 0 skipped`；同一 Xcode 的 iOS 模拟器构建 → 退出码 0，`** BUILD SUCCEEDED **`。`git ls-files` 检查没有输出（grep 退出码 1），`STUTiledLayer/stu/` 剩 25 个文件。删掉 36 个文件，改 10 个文件的引用。Xcode 解析出的 `Package.resolved` 锁定 `0.1.0`（`86c1708d38074097d8ea303b7efff34b387fce9a`）
 
 C1. **检查点：发布出去的 xcframework 仍然自带全部代码，发版环境能拉到依赖** —— 依赖：步骤 4
    - 验收：用一个全新的 `-clonedSourcePackagesDirPath` 临时目录运行 `xcodebuild -resolvePackageDependencies`，确认不靠本机缓存也能拉到 STUFoundation；按 `Scripts/build-xcframework.sh` 的参数、隔离的产物目录归档 6 个平台（visionOS 用 Xcode 27.2）→ 都成功，每个架构 `ar -t` 都有 STUFoundation 的预链接对象；只链接 xcframework 的小程序链接成功并运行；`Scripts/run-benchmark.sh … modes=automatic` 与改动前的 `main` 前后运行，「改一格」的重画面积相同、耗时在噪声范围内
@@ -348,3 +349,4 @@ C1. **检查点：发布出去的 xcframework 仍然自带全部代码，发版�
 | 2026-12-08 | 第 1 步：测试的调整 | `ArenaAllocator` 释放内存的时机从公开接口观察不到，把原定的一个测试改成两个可观察的行为：扩容后早先分配的内存仍然有效、每次分配都满足对齐。写测试时发现 `stu::Vector` 的内联容量必须是奇数（`static_assert(capacity > 0 && capacity%2 == 1)`），已写进 STUFoundation 的 README |
 | 2026-12-08 | 第 2 步：`NSObject` 哈希重载只在 Objective-C++ 里提供 | `Hash.hpp` 原本经 `Common.hpp` 总是引入 Foundation，换成具体头文件后要么让每个使用者都变成 Objective-C++，要么把 `NSObject` 重载与 Foundation 引用放进 `#if __OBJC__`。选后者，`HashTable` 因此在纯 C++ 里也能用 |
 | 2026-12-08 | 第 2 步：测试的调整 | 原定的 `testIntervalSearchTableFindsTheIntervalContainingAValue` 改为 `…FindsTheIntervalsOverlappingARange`，因为 `indexRange` 查的是与一个范围重叠的区间；另补了线程 arena 上的 `TempVector`、空区间被丢弃、`+0` 与 `-0` 哈希相同、不同值哈希不同四个测试 |
+| 2026-12-08 | 第 4 步：放行 `Package.resolved` | 仓库的 `.gitignore` 原本忽略整个 `project.xcworkspace`，提案计划提交的 `Package.resolved` 因此进不了仓库。改成忽略工作区里的其余内容、只放行 `xcshareddata/swiftpm/Package.resolved`，而不是用 `git add -f` 强行加入，免得以后有人看不出这个文件为什么被跟踪 |

@@ -5,7 +5,7 @@
 
 #import "Common.hpp"
 
-#include "DefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h"
+#include "stu/DefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h"
 
 namespace stu_label {
 
@@ -303,4 +303,4 @@ Int truncateFloatTo(Float value) {
 
 } // namespace stu_label
 
-#include "UndefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h"
+#include "stu/UndefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h"

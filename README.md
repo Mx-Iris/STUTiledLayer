@@ -159,6 +159,14 @@ xcodebuild test -project STUTiledLayer.xcodeproj -scheme STUTiledLayerTests \
 
 See the [documentation index](docs/README.md) for design and implementation records.
 
+## Building from source
+
+The framework's internal C++ support code comes from the
+[STUFoundation](https://github.com/Mx-Iris/STUFoundation) package (0.1.x), which
+Xcode resolves from GitHub on the first build; `Package.resolved` pins the
+version. The binary `xcframework` contains that code, so apps that use the
+binary need no further dependency.
+
 ## Building the xcframework
 
 To rebuild the binary artifact locally:

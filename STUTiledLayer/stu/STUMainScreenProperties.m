@@ -3,7 +3,7 @@
 
 #import "STUMainScreenProperties.h"
 
-#import "Assert.h"
+#import "stu/Assert.h"
 
 #import <pthread.h>
 

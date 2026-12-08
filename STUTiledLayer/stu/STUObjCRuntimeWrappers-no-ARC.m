@@ -6,7 +6,7 @@
 
 #import "STUObjCRuntimeWrappers.h"
 
-#import "Assert.h"
+#import "stu/Assert.h"
 
 #import <objc/runtime.h>
 

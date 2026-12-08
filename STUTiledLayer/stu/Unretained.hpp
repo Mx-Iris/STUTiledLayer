@@ -1,6 +1,6 @@
 // Copyright 2018 Stephan Tolksdorf
 
-#import "Comparable.hpp"
+#import "stu/Comparable.hpp"
 
 namespace stu_label {
 

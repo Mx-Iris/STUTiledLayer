@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 把通用 C++ 基础代码抽成独立的 STUFoundation 库</title>
+<style>
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   Copy this whole <style> block verbatim. Page-specific rules, if any, go only
+   in the marked block at the end. Must render in WebKit (Safari, Xcode preview,
+   Quick Look): no JavaScript, no external resources. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+
+/* ===== Page-specific styles (only for elements the shared style lacks, e.g. UI mockups) ===== */
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">STUTiledLayer</span><span class="crumb">specs</span><span class="crumb">2026-12-08</span></p>
+  <h1><span class="proposal-number">Draft</span> 把通用 C++ 基础代码抽成独立的 STUFoundation 库</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-08</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>2026-12-08-stu-foundation.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#decide">要你定</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#alternatives">替代方案</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>新建公开仓库 <code>Mx-Iris/STUFoundation</code>，作为用户自己的 C++ 基础库，以 Swift Package Manager（SPM）包分发。第一批内容有两部分：一是 STUTiledLayer 里来自 STULabel 的通用 <code>stu</code> 层（<code>Vector</code>、<code>Optional</code>、<code>ArrayRef</code>、<code>FunctionRef</code>、<code>ArenaAllocator</code> 等 28 个头文件、5 个源文件）；二是 STULabel 里其余的通用件（<code>HashTable</code>、<code>ThreadLocalAllocator</code>、<code>SortedIntervalBuffer</code>、<code>IntervalSearchTable</code>、<code>AtomicEnum</code>、<code>Hash</code>）。代码原样搬，命名空间 <code>stu</code> 与宏前缀 <code>STU_</code> 不变，只做能编译、能独立成库所必需的最小改动。STUTiledLayer 改为依赖这个包，自己只保留与平台、图形相关的辅助代码。发布出去的 xcframework 仍然自带全部代码，使用方不需要额外依赖。</p>
+</section>
+
+<section id="decide">
+  <h2>要你定</h2>
+  <div class="callout">
+    <p class="callout-title">批准后开始实现</p>
+    <ol>
+      <li>批准这份提案？批准后会在 GitHub 上新建公开仓库 <code>Mx-Iris/STUFoundation</code> 并推送代码、打 <code>0.1.0</code> 标签（落地步骤 3）。</li>
+    </ol>
+  </div>
+  <div class="callout callout-note">
+    <p class="callout-title">我自己定的，可以推翻</p>
+    <ul>
+      <li>库名 <code>STUFoundation</code>，本地放在 <code>Personal/Library/Multi/STUFoundation</code>；首版 <code>0.1.0</code>，STUTiledLayer 只接受 <code>0.1.x</code>。</li>
+      <li>STULabel 的其余通用件原本在 <code>stu_label</code> 命名空间、经 <code>Common.hpp</code> 依赖 UIKit/AppKit，改成 <code>stu</code> 并换成具体头文件；<code>Hash.hpp</code> 删掉 STULabel 公开类型 <code>STUEdgeInsets</code> 的重载。</li>
+      <li>测试用 Objective-C++ 的 XCTest；STUFoundation 暂不配持续集成；用户 fork 的 STULabel 不动。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-moved"></i>移动</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 450" role="img" aria-label="What changes: files move from STUTiledLayer and STULabel into the new STUFoundation package">
+    <rect class="group" x="10" y="10" width="340" height="250" rx="10"/>
+    <text class="group-label" x="22" y="32">STUTiledLayer/stu/ (before)</text>
+    <rect class="box-moved" x="25" y="48" width="310" height="48" rx="6"/><text x="37" y="68">generic layer (namespace stu)</text><text class="caption" x="37" y="86">28 headers, 5 sources, module.modulemap</text>
+    <rect class="box-moved" x="25" y="110" width="310" height="40" rx="6"/><text x="37" y="135">Define/UndefineUIntOnCatalyst… headers</text>
+    <rect class="box-kept" x="25" y="168" width="310" height="76" rx="6"/><text x="37" y="190">project layer (namespace stu_label)</text><text class="caption" x="37" y="208">Rect, CoreGraphicsUtils, PurgeableImage,</text><text class="caption" x="37" y="224">LayerVisibleBoundsObserver, Once, … (stays)</text>
+
+    <rect class="group" x="10" y="300" width="340" height="130" rx="10"/>
+    <text class="group-label" x="22" y="322">STULabel fork (unchanged)</text>
+    <rect class="box-kept" x="25" y="338" width="310" height="76" rx="6"/><text x="37" y="360">Internal/ (namespace stu_label)</text><text class="caption" x="37" y="378">AtomicEnum, Hash, HashTable, ThreadLocalAllocator,</text><text class="caption" x="37" y="394">SortedIntervalBuffer, IntervalSearchTable</text>
+
+    <rect class="group" x="420" y="10" width="570" height="250" rx="10"/>
+    <text class="group-label" x="432" y="32">STUFoundation (public SwiftPM package)</text>
+    <rect class="box-added" x="435" y="48" width="540" height="48" rx="6"/><text x="447" y="68">Sources/STUFoundation/include/stu/ — generic layer + UInt headers</text><text class="caption" x="447" y="86">modules stu, stu_config, stu_assert; Ref.hpp gains #include &lt;functional&gt;</text>
+    <rect class="box-added" x="435" y="110" width="540" height="48" rx="6"/><text x="447" y="130">HashTable ThreadLocalAllocator SortedIntervalBuffer</text><text class="caption" x="447" y="148">+ IntervalSearchTable, AtomicEnum, Hash; namespace stu_label → stu</text>
+    <rect class="box-added" x="435" y="172" width="265" height="48" rx="6"/><text x="447" y="192">Tests/STUFoundationTests</text><text class="caption" x="447" y="210">Objective-C++ XCTest</text>
+    <rect class="box-added" x="710" y="172" width="265" height="48" rx="6"/><text x="722" y="192">Tools/stu_lldb_formatters.py</text><text class="caption" x="722" y="210">from STULabel</text>
+
+    <rect class="group" x="420" y="300" width="570" height="130" rx="10"/>
+    <text class="group-label" x="432" y="322">STUTiledLayer (after)</text>
+    <rect class="box-changed" x="435" y="338" width="265" height="76" rx="6"/><text x="447" y="360">project.pbxproj</text><text class="caption" x="447" y="378">package STUFoundation 0.1.x</text><text class="caption" x="447" y="394">+ Package.resolved</text>
+    <rect class="box-changed" x="710" y="338" width="265" height="76" rx="6"/><text x="722" y="360">STUTiledLayer/stu/</text><text class="caption" x="722" y="378">project layer only</text><text class="caption" x="722" y="394">includes use "stu/…"</text>
+
+    <path class="arrow" d="M 335 72 L 435 72"/>
+    <path class="arrow" d="M 335 130 L 390 130 L 390 80 L 435 80"/>
+    <path class="arrow" d="M 335 376 L 402 376 L 402 134 L 435 134"/>
+    <path class="arrow arrow-weak" d="M 700 338 L 700 260"/>
+  </svg>
+  </div>
+  <p class="figure-caption">实线箭头：文件移入 STUFoundation；虚线箭头：STUTiledLayer 依赖 STUFoundation 0.1.x。</p>
+
+  <div class="figure figure-narrow">
+  <svg viewBox="0 0 640 250" role="img" aria-label="Build and link: Xcode prelinks the package into the static framework">
+    <rect class="box-kept" x="20" y="16" width="600" height="34" rx="6"/><text x="32" y="38">xcodebuild archive -scheme STUTiledLayer</text>
+    <rect class="box-added" x="40" y="64" width="580" height="34" rx="6"/><text x="52" y="86">resolve github.com/Mx-Iris/STUFoundation @ 0.1.x (Package.resolved)</text>
+    <rect class="box-added" x="40" y="108" width="580" height="34" rx="6"/><text x="52" y="130">compile package sources → STUFoundation.o (prelinked by Xcode)</text>
+    <rect class="box-kept" x="40" y="152" width="580" height="34" rx="6"/><text x="52" y="174">libtool -static → STUTiledLayer.framework = { STUTiledLayer.o, …, STUFoundation.o }</text>
+    <rect class="box-kept" x="20" y="204" width="600" height="34" rx="6"/><text x="32" y="226">app links STUTiledLayer.xcframework only — no STUFoundation dependency</text>
+    <path class="arrow" d="M 30 50 L 30 204"/>
+  </svg>
+  </div>
+  <p class="figure-caption">构建与链接：小实验已确认每个平台、每个架构的静态框架里都有包的预链接对象。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <h3>STUFoundation 仓库（新建）</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Package.swift</code></td><td><span class="tag tag-added">新增</span></td><td>产品与目标 <code>STUFoundation</code>、测试目标 <code>STUFoundationTests</code>；平台 iOS 13、macOS 10.15、Mac Catalyst 13、visionOS 1；<code>cxxLanguageStandard: .gnucxx20</code></td><td>以 SPM 包分发；平台下限与 STUTiledLayer 一致</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/STUFoundation/include/module.modulemap</code></td><td><span class="tag tag-moved">移动</span></td><td>来自 <code>STUTiledLayer/stu/module.modulemap</code>，路径加 <code>stu/</code> 前缀；步骤 2 加入新头文件的子模块</td><td>保留原有的模块划分</td><td class="numeric">1、2</td></tr>
+      <tr><td><code>Sources/STUFoundation/include/stu/*.hpp</code>、<code>Assert.h</code>、<code>Config.h</code>（28 个）</td><td><span class="tag tag-moved">移动</span></td><td>来自 <code>STUTiledLayer/stu/</code>，内容不变</td><td>通用层</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/STUFoundation/include/stu/Ref.hpp</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>#include &lt;functional&gt;</code></td><td>否则无法作为独立模块编译（小实验 2）</td><td class="numeric">1</td></tr>
+      <tr><td><code>…/include/stu/DefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h</code>、<code>Undefine…</code></td><td><span class="tag tag-moved">移动</span></td><td>来自 <code>STUTiledLayer/stu/</code></td><td><code>HashTable</code>、<code>IntervalSearchTable</code> 需要；STUTiledLayer 改从包里引用</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/STUFoundation/stu/Allocation.cpp</code>、<code>ArenaAllocator.cpp</code>、<code>Assert.m</code>、<code>Optional.cpp</code>、<code>Vector.cpp</code></td><td><span class="tag tag-moved">移动</span></td><td>来自 <code>STUTiledLayer/stu/</code>，内容不变</td><td>通用层的源文件</td><td class="numeric">1</td></tr>
+      <tr><td><code>…/include/stu/AtomicEnum.hpp</code>、<code>Hash.hpp</code>、<code>HashTable.hpp</code>、<code>ThreadLocalAllocator.hpp</code>、<code>SortedIntervalBuffer.hpp</code>、<code>IntervalSearchTable.hpp</code></td><td><span class="tag tag-added">新增</span></td><td>来自 STULabel fork 的 <code>Internal/</code>；<code>stu_label</code> 改 <code>stu</code>，<code>Common.hpp</code> 换成具体头文件，<code>Hash.hpp</code> 删 <code>STUEdgeInsets</code> 重载</td><td>STULabel 其余通用件</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/STUFoundation/stu/HashTable.mm</code>、<code>ThreadLocalAllocator.mm</code>、<code>SortedIntervalBuffer.mm</code>、<code>IntervalSearchTable.mm</code></td><td><span class="tag tag-added">新增</span></td><td>同上</td><td>同上</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tools/stu_lldb_formatters.py</code></td><td><span class="tag tag-added">新增</span></td><td>来自 STULabel fork <code>Internal/stu/</code></td><td>lldb 里显示 <code>stu</code> 类型；放在目标目录外，免得 SPM 报未处理文件</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/STUFoundationTests/*Tests.mm</code></td><td><span class="tag tag-added">新增</span></td><td>Objective-C++ XCTest，每个类型一组</td><td>搬入的代码目前没有直接测试</td><td class="numeric">1、2</td></tr>
+      <tr><td><code>LICENSE</code>、<code>NOTICE</code>、<code>README.md</code>、<code>.gitignore</code>、<code>CLAUDE.md</code></td><td><span class="tag tag-added">新增</span></td><td>许可与派生说明、用法、给 agent 的构建与测试说明</td><td>公开仓库的基本文件</td><td class="numeric">1</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <h3>STUTiledLayer 仓库</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>STUTiledLayer/stu/</code> 中通用层 33 个文件、<code>module.modulemap</code>、两个 <code>UInt</code> 兼容头文件</td><td><span class="tag tag-removed">删除</span></td><td>已搬进 STUFoundation</td><td>避免两份副本</td><td class="numeric">4</td></tr>
+      <tr><td><code>STUTiledLayer/stu/Common.hpp</code>、<code>LayerVisibleBoundsObserver.hpp</code>、<code>Once.hpp</code>、<code>PurgeableImage.hpp</code>、<code>Unretained.hpp</code>、<code>STUMainScreenProperties.m</code>、<code>STUObjCRuntimeWrappers-no-ARC.m</code></td><td><span class="tag tag-changed">修改</span></td><td>通用层引用加 <code>stu/</code> 前缀</td><td>头文件改由包提供</td><td class="numeric">4</td></tr>
+      <tr><td><code>STUTiledLayer/STUTiledLayer.mm</code>、<code>stu/InputClamping.hpp</code>、<code>stu/LayerVisibleBoundsObserver.hpp</code>、<code>stu/PurgeableImage.mm</code></td><td><span class="tag tag-changed">修改</span></td><td><code>UInt</code> 兼容头文件改成 <code>"stu/…"</code></td><td>包里的头文件不在 Xcode 的 header map 里</td><td class="numeric">4</td></tr>
+      <tr><td><code>STUTiledLayer.xcodeproj/project.pbxproj</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>XCRemoteSwiftPackageReference</code>（<code>https://github.com/Mx-Iris/STUFoundation</code>，<code>upToNextMinorVersion</code> 从 <code>0.1.0</code>）与 <code>STUTiledLayer</code> 目标的产品依赖</td><td>改为依赖包</td><td class="numeric">4</td></tr>
+      <tr><td><code>…/project.xcworkspace/xcshareddata/swiftpm/Package.resolved</code></td><td><span class="tag tag-added">新增</span></td><td>锁定 STUFoundation 版本</td><td>发版构建可复现</td><td class="numeric">4</td></tr>
+      <tr><td><code>CLAUDE.md</code></td><td><span class="tag tag-changed">修改</span></td><td>「Key support files」与「Language &amp; build details」改成通用层来自 STUFoundation，<code>stu/</code> 只剩项目层</td><td>防止 agent 以为基础代码还在本仓库</td><td class="numeric">4</td></tr>
+      <tr><td><code>README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>从源码构建需要拉取 STUFoundation</td><td>使用方须知</td><td class="numeric">4</td></tr>
+      <tr><td><code>docs/superpowers/specs/2026-12-08-stu-foundation.md</code> / <code>.html</code>、<code>docs/README.md</code></td><td><span class="tag tag-added">新增</span> <span class="tag tag-changed">修改</span></td><td>本提案与索引</td><td>文档</td><td class="numeric">0</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <ol>
+    <li><strong>新建 STUFoundation 包</strong>（本地路径 <code>/Volumes/Repositories/Private/Personal/Library/Multi/STUFoundation</code>，GitHub <code>Mx-Iris/STUFoundation</code>，公开）。一个库产品 <code>STUFoundation</code>，一个目标 <code>STUFoundation</code>；头文件放 <code>Sources/STUFoundation/include/stu/</code>，使用方照旧写 <code>#include "stu/Vector.hpp"</code>；Clang 模块名仍是 <code>stu</code>、<code>stu_config</code>、<code>stu_assert</code>。</li>
+    <li><strong>第一批内容</strong>：
+      <ul>
+        <li>通用层 33 个文件，以 STUTiledLayer 的副本为准原样搬入，外加两个 <code>UInt</code> 兼容头文件。唯一的代码改动是给 <code>Ref.hpp</code> 补上 <code>#include &lt;functional&gt;</code>，否则无法作为独立模块编译。</li>
+        <li>STULabel 其余通用件 10 个文件与 <code>stu_lldb_formatters.py</code>。为了脱离 STULabel，只做三类最小改动：<code>namespace stu_label</code> 改成 <code>namespace stu</code>；<code>#import "Common.hpp"</code> 换成实际用到的 <code>stu</code> 头文件与系统头文件（<code>Hash.hpp</code>、<code>SortedIntervalBuffer.hpp</code> 需要 CoreGraphics，<code>Hash.hpp</code> 的 <code>NSObject</code> 重载需要 Foundation）；删除 <code>Hash.hpp</code> 里 <code>STUEdgeInsets</code> 的哈希重载。</li>
+      </ul>
+    </li>
+    <li><strong>测试</strong>：Objective-C++ 写的 XCTest 目标 <code>STUFoundationTests</code>，覆盖每个搬入的类型的基本行为（目前这些代码没有任何直接测试）。</li>
+    <li><strong>版本</strong>：首个版本 <code>0.1.0</code>。STUTiledLayer 按「到下一个次版本为止」（<code>0.1.x</code>）依赖它，<code>0.x</code> 阶段的次版本可以带破坏性变更。</li>
+    <li><strong>STUTiledLayer 改为依赖 STUFoundation</strong>：删掉 <code>STUTiledLayer/stu/</code> 里搬走的 35 个文件，项目层的引用加 <code>stu/</code> 前缀，Xcode 工程加远程包依赖并提交 <code>Package.resolved</code>。项目层（<code>Rect</code>、<code>PurgeableImage</code> 等）留在原处。</li>
+    <li><strong>版权</strong>：STUFoundation 的 <code>LICENSE</code> 与 <code>NOTICE</code> 沿用 STUTiledLayer 的写法，保留 Stephan Tolksdorf 的版权声明并注明派生自 STULabel。</li>
+  </ol>
+  <h3>非目标</h3>
+  <ul>
+    <li>不改成更新的 C++ 写法（<code>std::optional</code>、<code>std::span</code>、concepts 等），以后逐项另写提案。</li>
+    <li>不改命名空间 <code>stu</code>、宏前缀 <code>STU_</code>，不按用户的命名规范改搬入代码的标识符；在 STUFoundation 里新写的代码（测试、包清单）按用户的规范，不用缩写。</li>
+    <li>不搬几何与 Apple 桥接代码（<code>Rect</code>、<code>CoreGraphicsUtils</code>、<code>Equal</code>、<code>CancellationFlag</code>、<code>Once</code>、<code>Unretained</code>、<code>NSStringRef</code>、<code>NSArrayRef</code>、<code>DisplayScaleRounding</code>）和 STUTiledLayer 专用代码（<code>PurgeableImage</code>、<code>LayerVisibleBoundsObserver</code>、<code>InputClamping</code>）。</li>
+    <li>不提供 Swift 接口；小实验表明 Swift 的 C++ 互操作导入不了 <code>stu::Vector</code> 这类只能移动的类型。</li>
+    <li>不改用户 fork 的 STULabel。</li>
+    <li>不给 STUFoundation 配 GitHub Actions 持续集成，记为后续项。</li>
+    <li>不发布 STUTiledLayer 的新版本；下次发版时 Release 工作流会自动拉取 STUFoundation。</li>
+  </ul>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details>
+    <summary>包清单</summary>
+    <div class="details-body">
+<pre><code><span class="token-comment">// swift-tools-version: 5.9</span>
+
+<span class="token-keyword">import</span> PackageDescription
+
+<span class="token-keyword">let</span> package = <span class="token-type">Package</span>(
+    name: <span class="token-string">"STUFoundation"</span>,
+    platforms: [
+        .iOS(.v13),
+        .macOS(.v10_15),
+        .macCatalyst(.v13),
+        .visionOS(.v1),
+    ],
+    products: [
+        .library(name: <span class="token-string">"STUFoundation"</span>, targets: [<span class="token-string">"STUFoundation"</span>]),
+    ],
+    targets: [
+        .target(
+            name: <span class="token-string">"STUFoundation"</span>,
+            path: <span class="token-string">"Sources/STUFoundation"</span>,
+            publicHeadersPath: <span class="token-string">"include"</span>,
+            cSettings: [.headerSearchPath(<span class="token-string">"include/stu"</span>)],
+            cxxSettings: [.headerSearchPath(<span class="token-string">"include/stu"</span>)]
+        ),
+        .testTarget(
+            name: <span class="token-string">"STUFoundationTests"</span>,
+            dependencies: [<span class="token-string">"STUFoundation"</span>]
+        ),
+    ],
+    cxxLanguageStandard: .gnucxx20
+)</code></pre>
+      <ul>
+        <li>头文件之间沿用 STUTiledLayer 副本里的同目录引用（<code>#include "Array.hpp"</code>），源文件靠 <code>headerSearchPath("include/stu")</code> 找到它们；使用方经 <code>publicHeadersPath</code> 写 <code>"stu/…"</code>。</li>
+        <li>不用 <code>unsafeFlags</code>：远程依赖的包不允许它。小实验里包在 Xcode 26.6 与 27.2 下都没有警告，不需要关掉 <code>-Wnullability-completeness</code>；STUTiledLayer 目标保留自己的 <code>-Wno-nullability-completeness</code>，因为项目层的头文件仍需要。</li>
+        <li><code>.mm</code> 文件保持 <code>.mm</code>，原样搬。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>模块映射</summary>
+    <div class="details-body">
+      <p>在原 module map 的 <code>module stu</code> 里，按原有写法给新头文件各加一个子模块；两个 <code>UInt</code> 兼容头文件会被成对地包在别的头文件首尾，按 <code>textual header</code> 列入。</p>
+<pre><code>module stu {
+  ...
+  module AtomicEnum { header "stu/AtomicEnum.hpp" export * }
+  module Hash { header "stu/Hash.hpp" export * }
+  module HashTable { header "stu/HashTable.hpp" export * }
+  module ThreadLocalAllocator { header "stu/ThreadLocalAllocator.hpp" export * }
+  module SortedIntervalBuffer { header "stu/SortedIntervalBuffer.hpp" export * }
+  module IntervalSearchTable { header "stu/IntervalSearchTable.hpp" export * }
+}</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>STULabel 通用件的最小改动</summary>
+    <div class="details-body">
+      <p>以 <code>ThreadLocalAllocator.hpp</code> 为例：</p>
+<pre><code><span class="token-comment">// Before (STULabel fork)</span>
+<span class="token-macro">#include</span> <span class="token-string">"Common.hpp"</span>
+<span class="token-macro">#include</span> <span class="token-string">"stu/ArenaAllocator.hpp"</span>
+<span class="token-macro">#include</span> <span class="token-string">&lt;pthread.h&gt;</span>
+<span class="token-keyword">namespace</span> stu_label {
+
+<span class="token-comment">// After (STUFoundation)</span>
+<span class="token-macro">#include</span> <span class="token-string">"ArenaAllocator.hpp"</span>
+<span class="token-macro">#include</span> <span class="token-string">"Utility.hpp"</span>      <span class="token-comment">// exact list = what the file actually uses, found by compiling</span>
+<span class="token-macro">#include</span> <span class="token-string">&lt;pthread.h&gt;</span>
+<span class="token-keyword">namespace</span> stu {</code></pre>
+      <p><code>Hash.hpp</code> 删掉 <code>hashableBits(Sink, STUEdgeInsets)</code> 重载，保留 <code>CGPoint</code>、<code>CGSize</code>、<code>CGRect</code>、<code>NSObject</code> 的重载，并直接引入 <code>&lt;CoreGraphics/CoreGraphics.h&gt;</code> 与 <code>&lt;Foundation/Foundation.h&gt;</code>。</p>
+    </div>
+  </details>
+  <details>
+    <summary>测试</summary>
+    <div class="details-body">
+      <p><code>Tests/STUFoundationTests/</code> 下每个类型一个 <code>.mm</code> 文件，<code>XCTestCase</code> 子类，直接用 C++ 调用：</p>
+<pre><code><span class="token-macro">#import</span> <span class="token-string">&lt;XCTest/XCTest.h&gt;</span>
+
+<span class="token-macro">#include</span> <span class="token-string">"stu/Vector.hpp"</span>
+
+<span class="token-keyword">@interface</span> <span class="token-type">VectorTests</span> : <span class="token-type">XCTestCase</span>
+<span class="token-keyword">@end</span>
+
+<span class="token-keyword">@implementation</span> <span class="token-type">VectorTests</span>
+
+- (<span class="token-keyword">void</span>)testAppendingBeyondTheEmbeddedCapacityKeepsEveryElement {
+  stu::<span class="token-type">Vector</span>&lt;<span class="token-keyword">int</span>, <span class="token-number">4</span>&gt; vector;
+  <span class="token-keyword">for</span> (<span class="token-keyword">int</span> value = <span class="token-number">0</span>; value &lt; <span class="token-number">10</span>; ++value) {
+    vector.append(value);
+  }
+  <span class="token-macro">XCTAssertEqual</span>(vector.count(), <span class="token-number">10</span>);
+  <span class="token-macro">XCTAssertEqual</span>(vector[<span class="token-number">9</span>], <span class="token-number">9</span>);
+}
+
+<span class="token-keyword">@end</span></code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>STUTiledLayer 的工程依赖</summary>
+    <div class="details-body">
+<pre><code>XCRemoteSwiftPackageReference "STUFoundation"
+  repositoryURL = "https://github.com/Mx-Iris/STUFoundation"
+  requirement = { kind = upToNextMinorVersion; minimumVersion = 0.1.0; }
+XCSwiftPackageProductDependency STUFoundation  → STUTiledLayer target packageProductDependencies + Frameworks phase</code></pre>
+      <p>本地同时改两个库时，把 STUFoundation 的本地检出拖进 STUTiledLayer 工程，Xcode 会优先用同名的本地包。</p>
+    </div>
+  </details>
+  <div class="callout callout-warning">
+    <p class="callout-title">已知限制</p>
+    <p>同一个 App 里如果有两个各自内嵌 STUFoundation 的二进制库（比如以后 STULabel 也改成依赖它并以二进制分发），<code>stu::detail::throwBadAlloc</code>、<code>stu_assertion_failed</code>、<code>Vector</code> 的扩容函数等非内联符号会重复定义，链接失败。目前只有 STUTiledLayer 使用它，不会发生。真遇到时的办法（按版本加 inline namespace，或把这些符号设为隐藏）记为后续项。</p>
+  </div>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <details>
+    <summary>现状代码与 STULabel 那边的情况</summary>
+    <div class="details-body">
+      <ul>
+        <li>STUTiledLayer 的 <code>STUTiledLayer/stu/</code> 共 60 个文件，<code>namespace stu</code> 的通用层（来自 STULabel <code>Internal/stu/</code>）与 <code>namespace stu_label</code> 的项目层混放。</li>
+        <li>通用层自成一体：它的 33 个文件没有一处引用项目层。项目层有 7 个文件按裸文件名引用通用层；<code>STUTiledLayer.mm</code> 已经写成 <code>"stu/Vector.hpp"</code>、<code>"stu/UniquePtr.hpp"</code>。</li>
+        <li>两个 <code>UInt</code> 兼容头文件被 <code>STUTiledLayer.mm</code>、<code>InputClamping.hpp</code>、<code>LayerVisibleBoundsObserver.hpp</code>、<code>PurgeableImage.mm</code> 按裸文件名引用，靠 Xcode 的 header map 解析；包里的头文件不在 header map 里。</li>
+        <li><code>stu/module.modulemap</code> 为通用层定义 <code>stu</code>、<code>stu_config</code>、<code>stu_assert</code> 三个 Clang 模块。目标设置 <code>gnu++2b</code>、<code>staticlib</code>、<code>-Wno-nullability-completeness</code>（<code>project.pbxproj:367-454</code>）。</li>
+        <li>用户 fork 的 STULabel（<code>d6d1917</code>）的 <code>Internal/stu/</code> 比 STUTiledLayer 多一个 <code>stu_lldb_formatters.py</code>。STUTiledLayer 的副本压平了引用路径，并修过 <code>Vector.hpp</code> 的移动赋值（<code>Base::allocator() = std::move(other).allocator();</code>），所以以它为准。</li>
+        <li>其余通用件都在 <code>namespace stu_label</code>，并引用 <code>Common.hpp</code>（引入 CoreText、UIKit/AppKit、<code>STUMultiplePlatformAdapter.h</code>，要求 ARC、禁止 <code>NDEBUG</code>）。<code>Hash.hpp</code> 有 <code>CGPoint</code>、<code>CGSize</code>、<code>CGRect</code>、<code>NSObject</code>、<code>STUEdgeInsets</code> 的哈希重载，<code>SortedIntervalBuffer</code> 用 <code>CGFloat</code>，其余不依赖 Apple 类型；用到的 <code>STU_</code> 宏只有 <code>ThreadLocalAllocator.hpp</code> 自行定义的 <code>STU_HAS_THREAD_LOCAL</code>。</li>
+        <li>通用层里已经有 Objective-C 的部分（<code>NSFoundationSupport.hpp</code>、<code>Assert.m</code>），基础库本来就只面向 Apple 平台。</li>
+        <li>发版流程 <code>release.yml</code> 在 <code>macos-15</code> 上用 <code>latest-stable</code> 的 Xcode，只检出本仓库；依赖公开仓库不需要凭据。许可为 BSD 2-Clause，要求保留原版权声明。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>小实验：Xcode 工程能否经 SPM 引用 C++ 包并编出自带全部代码的 xcframework（可行）</summary>
+    <div class="details-body">
+      <p>做法：把通用层 33 个文件搬进本地包 <code>CXXInfrastructureSpike</code>（目标 <code>STUInfrastructure</code>，原有 module map 改路径后放在 <code>include/module.modulemap</code>），STUTiledLayer 目标链接这个包，项目层 7 个文件的引用加上 <code>stu/</code> 前缀。</p>
+      <ul>
+        <li><code>swift-xcode-build test --scheme STUTiledLayerTests</code>（Xcode 26.6）→ 退出码 0，<code>tests: 35 passed, 0 failed</code>；iOS 模拟器 <code>BUILD SUCCEEDED</code>。</li>
+        <li>iOS、iOS 模拟器、macOS、Mac Catalyst 归档退出码 0；visionOS 两个版本在 Xcode 26.6 下报 <code>Unable to find a destination matching the provided destination specifier</code>（本机 Xcode 26.6 没有 visionOS 目标，与本改动无关），改用 Xcode 27.2 退出码 0。每个架构 <code>ar -t</code> 都有 <code>STUInfrastructure.o</code>，<code>nm -gU</code> 能看到 <code>__ZN3stu6detail13throwBadAllocEv</code>。</li>
+        <li>只链接 xcframework 的小程序 → 链接退出码 0，运行输出 <code>drawing block calls: 7</code>。</li>
+        <li>分支 <code>spike/shared-cpp-infrastructure-swiftpm</code>（本地，未推送）。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>小实验：测试能否用 Swift Testing 直接调用 C++ 模板（不可行）</summary>
+    <div class="details-body">
+      <ul>
+        <li>第一次构建 <code>stu</code> 模块失败：<code>Ref.hpp:15:54: error: declaration of 'reference_wrapper' must be imported from module 'std.functional.reference_wrapper' before it is required</code>；补上 <code>#include &lt;functional&gt;</code> 后模块能编。</li>
+        <li>Swift 6.4.2 报 <code>cannot find 'IntegerVector' in scope</code>（<code>stu::Vector</code> 删除了复制构造，没有被导入）；<code>OptionalInteger(5)</code> 报 <code>cannot convert value of type 'Int' to expected argument type 'stu.None'</code>（模板化的取值构造函数没有被导入）。</li>
+        <li>Objective-C++ XCTest 目标：<code>queued-build swift test</code> → 退出码 0，<code>Executed 2 tests, with 0 failures</code>。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="alternatives">
+  <h2>替代方案</h2>
+  <ul>
+    <li><strong>用 git subtree 把源码拷进每个使用方</strong>：发版流程不用改。否决：每个使用方各有一份副本，正是现在想消除的分叉；小实验已证明 SPM 包可行。</li>
+    <li><strong>先在 STUTiledLayer 仓库里做本地包</strong>：用户选择直接建独立公开仓库，让其他项目马上能用。</li>
+    <li><strong>私有仓库</strong>：要给 Release 工作流配读取凭据。用户选择公开，BSD 许可允许。</li>
+    <li><strong>搬时改成新写法、换用标准库</strong>：用户选择原样搬，现代化另写提案。</li>
+    <li><strong>换成用户自己的命名空间与宏前缀</strong>：每个使用方都要跟着改名，也不便与原作者的代码对比。用户选择保留 <code>stu</code>。</li>
+    <li><strong>把几何与 Apple 桥接也做成第二个模块</strong>：它们牵连平台适配代码，要先拆依赖；用户这次没选。</li>
+    <li><strong>用 Swift Testing 写测试</strong>：Swift 导入不了 <code>stu::Vector</code> 和 <code>stu::Optional</code> 的取值构造函数。</li>
+    <li><strong>通用件保留 <code>namespace stu_label</code></strong>：基础库里会同时有两个命名空间，<code>stu_label</code> 也只对 STULabel 有意义；统一改成 <code>stu</code>。</li>
+  </ul>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <ul>
+    <li><strong>源码兼容性</strong>：纯内部改动，STUTiledLayer 的公开接口不变。从源码构建 STUTiledLayer 时，第一次构建要能访问 GitHub 拉取 STUFoundation。</li>
+    <li><strong>ABI 兼容性</strong>：公开类与方法不变；内部 C++ 代码换了来源但内容不变，仍全部静态打进框架，xcframework 多出一个 <code>STUFoundation.o</code> 归档成员，使用方不需要新的依赖。</li>
+    <li><strong>下游影响</strong>：本仓库的框架目标、<code>STUTiledLayerTests</code>、Example App（无需改动）。FormMaster 依赖二进制版本，没有变化。用户 fork 的 STULabel 这次不改。</li>
+    <li><strong>文档与示例</strong>：STUFoundation 新写 README 与 <code>CLAUDE.md</code>；STUTiledLayer 改 <code>CLAUDE.md</code>、<code>README.md</code>。</li>
+    <li><strong>API 演进</strong>：STUFoundation 从 <code>0.1.0</code> 起步，<code>0.x</code> 期间次版本可以带破坏性变更，STUTiledLayer 只接受补丁版本的自动升级；STUTiledLayer 下次发版按补丁版本处理。</li>
+  </ul>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <ol>
+    <li><strong>建 STUFoundation 包，搬入通用层</strong>（依赖：无）
+      <ul>
+        <li>行为：<code>testAppendingBeyondTheEmbeddedCapacityKeepsEveryElement</code>；<code>testRemovingElementsShrinksTheCount</code>；<code>testOptionalWithoutValueIsFalse</code>；<code>testOptionalStoresAndReplacesItsValue</code>；<code>testArrayRefSlicesShareStorage</code>；<code>testFunctionRefCallsTheReferencedLambda</code>；<code>testArenaAllocatorReturnsAlignedMemoryAndFreesOnDestruction</code>；<code>testRangeContainsItsStartButNotItsEnd</code>；<code>testUniquePtrDestroysItsObjectOnce</code></li>
+        <li>验收：<code>queued-build swift test --scratch-path …/SwiftPM/STUFoundation</code> → 退出码 0，测试全部通过，没有 <code>warning:</code>；<code>xcodebuild build -scheme STUFoundation</code> 对 iOS、iOS 模拟器、Mac Catalyst、visionOS 都 <code>BUILD SUCCEEDED</code></li>
+        <li>证据：（实现时填）</li>
+      </ul>
+    </li>
+    <li><strong>搬入 STULabel 的其余通用件</strong>（依赖：步骤 1）
+      <ul>
+        <li>行为：<code>testHashTableFindsInsertedKeys</code>；<code>testHashTableGrowsPastItsInitialCapacity</code>；<code>testThreadLocalAllocatorGivesEachThreadItsOwnArena</code>；<code>testSortedIntervalBufferMergesOverlappingIntervals</code>；<code>testIntervalSearchTableFindsTheIntervalContainingAValue</code>；<code>testAtomicEnumStoresAndLoadsTheEnum</code>；<code>testEqualValuesHashEqually</code></li>
+        <li>验收：同步骤 1 → 退出码 0，新旧测试全部通过、没有警告，四个平台都 <code>BUILD SUCCEEDED</code>；<code>grep -rn 'stu_label\|STUEdgeInsets\|Common.hpp' Sources</code> 没有输出</li>
+        <li>证据：（实现时填）</li>
+      </ul>
+    </li>
+    <li><strong>发布 STUFoundation 0.1.0</strong>（依赖：步骤 2）
+      <ul>
+        <li>行为：公开仓库 <code>Mx-Iris/STUFoundation</code> 存在，<code>main</code> 与标签 <code>0.1.0</code> 指向步骤 2 的提交</li>
+        <li>验收：<code>gh repo view Mx-Iris/STUFoundation --json visibility</code> → <code>"PUBLIC"</code>；空的临时包依赖 <code>https://github.com/Mx-Iris/STUFoundation</code>（<code>from: "0.1.0"</code>），<code>queued-build swift build</code> → 退出码 0</li>
+        <li>证据：（实现时填）</li>
+      </ul>
+    </li>
+    <li><strong>STUTiledLayer 改为依赖 STUFoundation</strong>（依赖：步骤 3）
+      <ul>
+        <li>行为：现有 35 个测试不变且全部通过；<code>STUTiledLayer/stu/</code> 只剩项目层</li>
+        <li>验收：<code>swift-xcode-build test --scheme STUTiledLayerTests</code>（Xcode 26.6）→ 退出码 0，<code>tests: 35 passed, 0 failed</code>；iOS 模拟器 <code>BUILD SUCCEEDED</code>；<code>git ls-files STUTiledLayer/stu</code> 里没有 <code>Vector</code>、<code>Optional</code>、<code>ArrayRef</code>、<code>Allocation</code></li>
+        <li>证据：（实现时填）</li>
+      </ul>
+    </li>
+    <li><strong>C1 检查点：发布出去的 xcframework 仍然自带全部代码，发版环境能拉到依赖</strong>（依赖：步骤 4）
+      <ul>
+        <li>验收：全新的 <code>-clonedSourcePackagesDirPath</code> 下 <code>xcodebuild -resolvePackageDependencies</code> 成功；隔离的产物目录归档 6 个平台（visionOS 用 Xcode 27.2）都成功，每个架构都有 STUFoundation 的预链接对象；只链接 xcframework 的小程序链接并运行成功；<code>Scripts/run-benchmark.sh … modes=automatic</code> 与改动前的 <code>main</code> 前后运行，「改一格」重画面积相同、耗时在噪声范围内</li>
+        <li>证据：（实现时填）</li>
+      </ul>
+    </li>
+  </ol>
+  <p>收尾时判断两件事并写进决策日志：要不要配套文档（STUFoundation 的 README 是否足够）；有没有新术语要登记（项目没有术语表）。</p>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>6 条，最近一条：名称、版本与位置</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-08</td><td>Created as Draft</td><td>用户想把 STUTiledLayer 里来自 STULabel 的 C++ 代码收成自己的 C++ 基础库，供其他项目复用</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>可选工序</td><td>用了带验收、做小实验，没用独立方案对比</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>小实验结论</td><td>SPM 包能被 STUTiledLayer 的 Xcode 工程引用，Xcode 把包预链接进静态框架，xcframework 仍然自带全部代码；Swift Testing 导入不了 <code>stu</code> 的模板，测试改用 Objective-C++ 的 XCTest；<code>Ref.hpp</code> 缺 <code>#include &lt;functional&gt;</code>，要补上才能作为独立模块编译</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>澄清提问</td><td>用户选定：独立的公开仓库；除了通用层，再加 STULabel 的其余通用件；原样搬；保留命名空间 <code>stu</code> 与宏前缀 <code>STU_</code></td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>通用件改用 <code>stu</code> 命名空间</td><td>提问后查到 STULabel 的其余通用件都在 <code>stu_label</code> 里，并经 <code>Common.hpp</code> 依赖 UIKit/AppKit 与 STULabel 的平台适配代码，<code>Hash.hpp</code> 还引用 STULabel 的公开类型 <code>STUEdgeInsets</code>。原样搬会把这些依赖一起带进基础库，所以只做最小改动：命名空间改成 <code>stu</code>、<code>Common.hpp</code> 换成具体头文件、删掉 <code>STUEdgeInsets</code> 重载，其余代码不动</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>名称、版本与位置</td><td>库名 <code>STUFoundation</code>，仓库 <code>Mx-Iris/STUFoundation</code>，本地放在 <code>Personal/Library/Multi/STUFoundation</code>；首版 <code>0.1.0</code>，STUTiledLayer 只接受 <code>0.1.x</code>；提案放在 STUTiledLayer 的 <code>docs/superpowers/specs/</code>，因为它也改 STUTiledLayer，而新库还不存在</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>

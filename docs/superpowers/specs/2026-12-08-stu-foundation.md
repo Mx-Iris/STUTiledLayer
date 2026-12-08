@@ -1,0 +1,344 @@
+# Draft - 把通用 C++ 基础代码抽成独立的 STUFoundation 库
+
+- **状态**: Accepted
+- **作者**: JH
+- **创建日期**: 2026-12-08
+- **最后更新**: 2026-12-08
+- **项目类型**: library
+- **所属愿景**: 无
+- **关联提案**: [瓦片内局部重绘、分条并行绘制与预渲染调度](2026-12-07-rendering-performance.md)（最近一次大改 `STUTiledLayer.mm`，本提案不改它的逻辑）
+- **实现分支 / PR**: STUTiledLayer `feature/stu-foundation`；STUFoundation 新仓库直接在 `main` 上
+- **配套文档**: 待定 —— 落地时判断；STUFoundation 的 README 承担使用说明
+- **网页版**: 同目录同名的 `.html`
+
+## 摘要
+
+新建公开仓库 `Mx-Iris/STUFoundation`，作为用户自己的 C++ 基础库，以 Swift Package Manager（SPM）包分发。第一批内容有两部分：一是 STUTiledLayer 里来自 STULabel 的通用 `stu` 层（`Vector`、`Optional`、`ArrayRef`、`FunctionRef`、`ArenaAllocator` 等 28 个头文件、5 个源文件）；二是 STULabel 里其余的通用件（`HashTable`、`ThreadLocalAllocator`、`SortedIntervalBuffer`、`IntervalSearchTable`、`AtomicEnum`、`Hash`）。代码原样搬，命名空间 `stu` 与宏前缀 `STU_` 不变，只做能编译、能独立成库所必需的最小改动。STUTiledLayer 改为依赖这个包，自己只保留与平台、图形相关的辅助代码。发布出去的 xcframework 仍然自带全部代码，使用方不需要额外依赖。
+
+## 动机
+
+- **基础代码被锁在一个项目里。** `STUTiledLayer/stu/` 里约 9000 行 C++ 基础设施（含内联存储的 `Vector`、不分配内存的 `FunctionRef`、`ArenaAllocator`、带边界检查的 `ArrayRef`）只服务 STUTiledLayer，用户的其他项目想用只能复制一份，两份副本各自修改、逐渐分叉。现状已经出现分叉：STUTiledLayer 里的 `Vector.hpp` 修过一处新版编译器下的移动赋值问题（见「前期调研」），用户 fork 的 STULabel 里还是旧写法。
+- **通用代码和项目代码混在一个目录。** STULabel 原本把两层分开（`Internal/stu/` 是通用库，`Internal/*` 是 STULabel 自己的代码），STUTiledLayer 拆出来时压平进了同一个 `stu/` 目录，现在看不出哪些能复用、哪些只属于本项目。
+- **STULabel 里还有没搬出来的通用件。** 哈希表、线程局部的 arena 分配器、区间查找表等同样与业务无关，但只存在于用户 fork 的 STULabel 里，用不上。
+
+用户希望把这些代码收成自己的 C++ 基础库，供今后的项目直接依赖。
+
+## 前期调研
+
+- **现状代码怎么走的**
+  - STUTiledLayer 的 `STUTiledLayer/stu/` 共 60 个文件，`namespace stu` 的通用层（来自 STULabel `Internal/stu/`）与 `namespace stu_label` 的项目层（`Rect`、`CoreGraphicsUtils`、`PurgeableImage`、`LayerVisibleBoundsObserver`、`CancellationFlag`、`Once`、`Unretained`、`Equal`、`InputClamping` 等）混放。
+  - 通用层自成一体：它的 33 个文件（28 个头文件、`Allocation.cpp`、`ArenaAllocator.cpp`、`Assert.m`、`Optional.cpp`、`Vector.cpp`）没有一处引用项目层。项目层有 7 个文件按裸文件名引用通用层：`Common.hpp`、`LayerVisibleBoundsObserver.hpp`、`Once.hpp`、`PurgeableImage.hpp`、`Unretained.hpp`、`STUMainScreenProperties.m`、`STUObjCRuntimeWrappers-no-ARC.m`；`STUTiledLayer.mm` 已经写成 `"stu/Vector.hpp"`、`"stu/UniquePtr.hpp"`。
+  - `DefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h` / `Undefine…` 是绕开 MacTypes.h 全局 `UInt` 的小头文件，`STUTiledLayer.mm`、`InputClamping.hpp`、`LayerVisibleBoundsObserver.hpp`、`PurgeableImage.mm` 按裸文件名引用它们；裸文件名能跨目录解析，靠的是 Xcode 的 header map，包里的头文件不在 header map 里。
+  - `stu/module.modulemap` 为通用层定义 `stu`、`stu_config`、`stu_assert` 三个 Clang 模块，每个头文件一个子模块。
+  - 目标设置：`CLANG_CXX_LANGUAGE_STANDARD = gnu++2b`，`MACH_O_TYPE = staticlib`，`WARNING_CFLAGS` 含 `-Wno-nullability-completeness`（`STUTiledLayer.xcodeproj/project.pbxproj:367-454`）。
+- **STULabel 那边的情况**（用户 fork：`/Volumes/Repositories/Private/Fork/Library/STULabel`，`d6d1917`）
+  - `STULabel/Internal/stu/` 35 个条目，比 STUTiledLayer 的通用层多一个 `stu_lldb_formatters.py`（lldb 里显示 `stu` 类型的格式化脚本）。
+  - STUTiledLayer 的副本与 fork 的差异：引用路径从 `"stu/X.hpp"` 压平成 `"X.hpp"`；`Vector.hpp` 的移动赋值从 `static_cast<AllocatorRef&&>(*this) = std::move(other).allocator();` 改成了 `Base::allocator() = std::move(other).allocator();`；`InputClamping.hpp` 被裁剪（它属于项目层，不搬）。所以通用层以 STUTiledLayer 的副本为准。
+  - 其余通用件都在 `namespace stu_label` 里，并且引用 `Common.hpp`；`Common.hpp` 除了把 `stu` 的类型引进 `stu_label`，还会引入 CoreFoundation、CoreGraphics、CoreText、Foundation、UIKit/AppKit 和 `STUMultiplePlatformAdapter.h`，且要求 ARC、禁止 `NDEBUG`：
+
+    | 文件 | 行数 | 依赖 | Apple 类型 |
+    |---|---|---|---|
+    | `AtomicEnum.hpp` | 40 | `Common.hpp`、`<atomic>` | 无 |
+    | `Hash.hpp` | 204 | `Common.hpp` | `CGPoint`、`CGSize`、`CGRect`、`NSObject`、`STUEdgeInsets` 的哈希重载 |
+    | `HashTable.hpp` / `.mm` | 615 / 10 | `ThreadLocalAllocator.hpp`、`Hash.hpp`、两个 `UInt` 兼容头文件 | 无 |
+    | `ThreadLocalAllocator.hpp` / `.mm` | 148 / 24 | `Common.hpp`、`stu/ArenaAllocator.hpp`、`<pthread.h>` | 无 |
+    | `SortedIntervalBuffer.hpp` / `.mm` | 66 / 9 | `ThreadLocalAllocator.hpp` | `CGFloat` |
+    | `IntervalSearchTable.hpp` / `.mm` | 51 / 17 | `Common.hpp`、`stu/BinarySearch.hpp`、两个 `UInt` 兼容头文件 | 无 |
+
+    `STUEdgeInsets` 是 STULabel 的公开类型，不能带进基础库。这些文件用到的 `STU_` 宏只有 `STU_HAS_THREAD_LOCAL`，在 `ThreadLocalAllocator.hpp` 里自行定义。
+  - 通用层里已经有 Objective-C 的部分（`NSFoundationSupport.hpp`、`Assert.m`），所以这个基础库本来就只面向 Apple 平台。
+- **发版流程**：`.github/workflows/release.yml` 在 `macos-15` 上用 `latest-stable` 的 Xcode 打包，只检出本仓库；依赖公开仓库时不需要额外凭据。
+- **许可**：BSD 2-Clause，要求保留原版权声明；STUTiledLayer 的 `NOTICE` 写明派生自 STULabel。
+- **验证过什么**
+  - **小实验：STUTiledLayer 的 Xcode 工程能否通过 SPM 引用 C++ 包，并编出自带全部代码的 xcframework** —— 做法：把通用层 33 个文件搬进本地包 `CXXInfrastructureSpike`（目标 `STUInfrastructure`，`publicHeadersPath: "include"`，头文件放 `include/stu/`，原有 module map 改路径后放在 `include/module.modulemap`），STUTiledLayer 目标链接这个包，项目层 7 个文件的引用加上 `stu/` 前缀；结论：可行。Xcode 把包预链接成一个 `STUInfrastructure.o`，放进静态框架每个架构的归档里，xcframework 不依赖这个包；包单独编译没有警告。证据：
+    - `DEVELOPER_DIR=…Xcode-26.6.0… queued-build swift-xcode-build test --scheme STUTiledLayerTests` → 退出码 0，`tests: 35 passed, 0 failed`；iOS 模拟器版 `BUILD SUCCEEDED`。
+    - 按 `Scripts/build-xcframework.sh` 的参数归档：iOS、iOS 模拟器、macOS、Mac Catalyst 用 Xcode 26.6 退出码 0；visionOS 两个版本在 Xcode 26.6 下报 `Unable to find a destination matching the provided destination specifier: { generic:1, platform:visionOS }`（本机 Xcode 26.6 没有 visionOS 目标，与本改动无关），改用 Xcode 27.2 退出码 0。每个架构 `ar -t` 都有 `STUInfrastructure.o`，`nm -gU` 能看到 `__ZN3stu6detail13throwBadAllocEv`。
+    - 只链接 xcframework 的小程序：`clang -fobjc-arc -F …/macos-arm64_x86_64 -framework STUTiledLayer -framework QuartzCore -framework AppKit -lc++ main.m` → 退出码 0，运行输出 `drawing block calls: 7`。
+    - 分支 `spike/shared-cpp-infrastructure-swiftpm`（本地，未推送）。
+  - **小实验：基础库的测试能否用 Swift Testing 直接调用 C++ 模板** —— 做法：包里加一个 C++ 辅助目标定义 `using IntegerVector = stu::Vector<int>;`、`using OptionalInteger = stu::Optional<int>;`，Swift Testing 目标开启 `.interoperabilityMode(.Cxx)`；结论：不可行，改用 Objective-C++ 写的 XCTest。证据：
+    - 第一次构建 `stu` 模块失败：`Ref.hpp:15:54: error: declaration of 'reference_wrapper' must be imported from module 'std.functional.reference_wrapper' before it is required`。`Ref.hpp` 用了 `std::reference_wrapper` 却没有 `#include <functional>`，补上后模块能编。
+    - 之后 Swift 6.4.2 报 `cannot find 'IntegerVector' in scope`（`stu::Vector` 删除了复制构造，没有被导入），`OptionalInteger(5)` 报 `cannot convert value of type 'Int' to expected argument type 'stu.None'`（模板化的取值构造函数没有被导入）。
+    - Objective-C++ XCTest 目标：`queued-build swift test` → 退出码 0，`Executed 2 tests, with 0 failures`。
+    - 同一分支 `spike/shared-cpp-infrastructure-swiftpm`。
+
+## 提议方案
+
+1. **新建 STUFoundation 包**（本地路径 `/Volumes/Repositories/Private/Personal/Library/Multi/STUFoundation`，GitHub `Mx-Iris/STUFoundation`，公开）。一个库产品 `STUFoundation`，一个目标 `STUFoundation`；头文件放 `Sources/STUFoundation/include/stu/`，使用方照旧写 `#include "stu/Vector.hpp"`；Clang 模块名仍是 `stu`、`stu_config`、`stu_assert`。
+2. **第一批内容**：
+   - 通用层 33 个文件，以 STUTiledLayer 的副本为准原样搬入，外加两个 `UInt` 兼容头文件。唯一的代码改动是给 `Ref.hpp` 补上 `#include <functional>`，否则无法作为独立模块编译。
+   - STULabel 其余通用件 10 个文件与 `stu_lldb_formatters.py`。为了脱离 STULabel，只做三类最小改动：`namespace stu_label` 改成 `namespace stu`；`#import "Common.hpp"` 换成实际用到的 `stu` 头文件与系统头文件（`Hash.hpp`、`SortedIntervalBuffer.hpp` 需要 CoreGraphics，`Hash.hpp` 的 `NSObject` 重载需要 Foundation）；删除 `Hash.hpp` 里 `STUEdgeInsets` 的哈希重载。
+3. **测试**：Objective-C++ 写的 XCTest 目标 `STUFoundationTests`，覆盖每个搬入的类型的基本行为（目前这些代码没有任何直接测试）。
+4. **版本**：首个版本 `0.1.0`。STUTiledLayer 按「到下一个次版本为止」（`0.1.x`）依赖它，`0.x` 阶段的次版本可以带破坏性变更。
+5. **STUTiledLayer 改为依赖 STUFoundation**：删掉 `STUTiledLayer/stu/` 里搬走的 35 个文件，项目层的引用加 `stu/` 前缀，Xcode 工程加远程包依赖并提交 `Package.resolved`。项目层（`Rect`、`PurgeableImage` 等）留在原处。
+6. **版权**：STUFoundation 的 `LICENSE` 与 `NOTICE` 沿用 STUTiledLayer 的写法，保留 Stephan Tolksdorf 的版权声明并注明派生自 STULabel。
+
+### 非目标
+
+- 不改成更新的 C++ 写法（`std::optional`、`std::span`、concepts 等），以后逐项另写提案。
+- 不改命名空间 `stu`、宏前缀 `STU_`，不按用户的命名规范改搬入代码的标识符；在 STUFoundation 里新写的代码（测试、包清单）按用户的规范，不用缩写。
+- 不搬几何与 Apple 桥接代码（`Rect`、`CoreGraphicsUtils`、`Equal`、`CancellationFlag`、`Once`、`Unretained`、`NSStringRef`、`NSArrayRef`、`DisplayScaleRounding`）和 STUTiledLayer 专用代码（`PurgeableImage`、`LayerVisibleBoundsObserver`、`InputClamping`）。
+- 不提供 Swift 接口；小实验表明 Swift 的 C++ 互操作导入不了 `stu::Vector` 这类只能移动的类型。
+- 不改用户 fork 的 STULabel。
+- 不给 STUFoundation 配 GitHub Actions 持续集成，记为后续项。
+- 不发布 STUTiledLayer 的新版本；下次发版时 Release 工作流会自动拉取 STUFoundation。
+
+## 改动地图
+
+STUFoundation 仓库（新建）：
+
+| 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
+|---|---|---|---|---|
+| `Package.swift` | 新增 | 产品与目标 `STUFoundation`、测试目标 `STUFoundationTests`；平台 iOS 13、macOS 10.15、Mac Catalyst 13、visionOS 1；`cxxLanguageStandard: .gnucxx20` | 以 SPM 包分发；平台下限与 STUTiledLayer 一致 | 1 |
+| `Sources/STUFoundation/include/module.modulemap` | 移动 | 来自 `STUTiledLayer/stu/module.modulemap`，路径加 `stu/` 前缀；步骤 2 加入新头文件的子模块 | 保留原有的模块划分 | 1、2 |
+| `Sources/STUFoundation/include/stu/*.hpp`、`Assert.h`、`Config.h`（28 个） | 移动 | 来自 `STUTiledLayer/stu/`，内容不变 | 通用层 | 1 |
+| `Sources/STUFoundation/include/stu/Ref.hpp` | 修改 | 加 `#include <functional>` | 否则无法作为独立模块编译（小实验 2） | 1 |
+| `Sources/STUFoundation/include/stu/DefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h`、`Undefine…` | 移动 | 来自 `STUTiledLayer/stu/` | `HashTable`、`IntervalSearchTable` 需要；STUTiledLayer 改从包里引用 | 1 |
+| `Sources/STUFoundation/stu/Allocation.cpp`、`ArenaAllocator.cpp`、`Assert.m`、`Optional.cpp`、`Vector.cpp` | 移动 | 来自 `STUTiledLayer/stu/`，内容不变 | 通用层的源文件 | 1 |
+| `Sources/STUFoundation/include/stu/AtomicEnum.hpp`、`Hash.hpp`、`HashTable.hpp`、`ThreadLocalAllocator.hpp`、`SortedIntervalBuffer.hpp`、`IntervalSearchTable.hpp` | 新增 | 来自 STULabel fork 的 `Internal/`；`stu_label` 改 `stu`，`Common.hpp` 换成具体头文件，`Hash.hpp` 删 `STUEdgeInsets` 重载 | STULabel 其余通用件 | 2 |
+| `Sources/STUFoundation/stu/HashTable.mm`、`ThreadLocalAllocator.mm`、`SortedIntervalBuffer.mm`、`IntervalSearchTable.mm` | 新增 | 同上 | 同上 | 2 |
+| `Tools/stu_lldb_formatters.py` | 新增 | 来自 STULabel fork `Internal/stu/` | lldb 里显示 `stu` 类型；放在目标目录外，免得 SPM 报未处理文件 | 2 |
+| `Tests/STUFoundationTests/*Tests.mm` | 新增 | Objective-C++ XCTest，每个类型一组 | 搬入的代码目前没有直接测试 | 1、2 |
+| `LICENSE`、`NOTICE`、`README.md`、`.gitignore`、`CLAUDE.md` | 新增 | 许可与派生说明、用法、给 agent 的构建与测试说明 | 公开仓库的基本文件 | 1 |
+
+STUTiledLayer 仓库：
+
+| 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
+|---|---|---|---|---|
+| `STUTiledLayer/stu/` 中通用层 33 个文件、`module.modulemap`、两个 `UInt` 兼容头文件 | 删除 | 已搬进 STUFoundation | 避免两份副本 | 4 |
+| `STUTiledLayer/stu/Common.hpp`、`LayerVisibleBoundsObserver.hpp`、`Once.hpp`、`PurgeableImage.hpp`、`Unretained.hpp`、`STUMainScreenProperties.m`、`STUObjCRuntimeWrappers-no-ARC.m` | 修改 | 通用层引用加 `stu/` 前缀 | 头文件改由包提供 | 4 |
+| `STUTiledLayer/STUTiledLayer.mm`、`stu/InputClamping.hpp`、`stu/LayerVisibleBoundsObserver.hpp`、`stu/PurgeableImage.mm` | 修改 | `UInt` 兼容头文件改成 `"stu/…"` | 包里的头文件不在 Xcode 的 header map 里 | 4 |
+| `STUTiledLayer.xcodeproj/project.pbxproj` | 修改 | 加 `XCRemoteSwiftPackageReference`（`https://github.com/Mx-Iris/STUFoundation`，`upToNextMinorVersion` 从 `0.1.0`）与 `STUTiledLayer` 目标的产品依赖 | 改为依赖包 | 4 |
+| `STUTiledLayer.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` | 新增 | 锁定 STUFoundation 版本 | 发版构建可复现 | 4 |
+| `CLAUDE.md` | 修改 | 「Key support files」与「Language & build details」改成通用层来自 STUFoundation，`stu/` 只剩项目层 | 防止 agent 以为基础代码还在本仓库 | 4 |
+| `README.md` | 修改 | 从源码构建需要拉取 STUFoundation | 使用方须知 | 4 |
+| `docs/superpowers/specs/2026-12-08-stu-foundation.md` / `.html`、`docs/README.md` | 新增 / 修改 | 本提案与索引 | 文档 | 0 |
+
+## 架构图
+
+改了什么：
+
+```text
+Before                                         After
+STUTiledLayer repo                             STUFoundation repo (public, SwiftPM)            +
+└─ STUTiledLayer/stu/                          ├─ Sources/STUFoundation/include/
+   ├─ generic layer (namespace stu)   ──move──▶│  ├─ module.modulemap  (stu, stu_config, stu_assert)
+   │   28 headers, 5 sources, modulemap        │  └─ stu/  28 headers + Define/UndefineUInt…
+   ├─ Define/UndefineUInt… headers    ──move──▶│          + AtomicEnum Hash HashTable ThreadLocalAllocator
+   └─ project layer (namespace stu_label)      │            SortedIntervalBuffer IntervalSearchTable   (+ from STULabel)
+       Rect CoreGraphicsUtils PurgeableImage   ├─ Sources/STUFoundation/stu/  .cpp .m .mm sources
+       LayerVisibleBoundsObserver ...          ├─ Tests/STUFoundationTests/  Objective-C++ XCTest   +
+                                               └─ Tools/stu_lldb_formatters.py                      +
+STULabel fork (unchanged)
+└─ Internal/HashTable ... ────────copy + namespace stu_label→stu─────────▲
+
+                                               STUTiledLayer repo
+                                               ├─ project.pbxproj: package STUFoundation 0.1.x     +
+                                               └─ STUTiledLayer/stu/  project layer only            ~
+```
+
+构建与链接：
+
+```text
+xcodebuild archive -scheme STUTiledLayer
+ ├─ resolve github.com/Mx-Iris/STUFoundation @ 0.1.x   (Package.resolved)
+ ├─ compile STUFoundation sources ─▶ STUFoundation.o   (Xcode prelinks the package target)
+ ├─ compile STUTiledLayer sources  (#include "stu/Vector.hpp" from the package include dir)
+ └─ libtool -static ─▶ STUTiledLayer.framework/STUTiledLayer = { STUTiledLayer.o, ..., STUFoundation.o }
+
+app ─links─▶ STUTiledLayer.xcframework only   (no STUFoundation dependency for consumers)
+```
+
+## 详细设计
+
+### 包清单
+
+```swift
+// swift-tools-version: 5.9
+
+import PackageDescription
+
+let package = Package(
+    name: "STUFoundation",
+    platforms: [
+        .iOS(.v13),
+        .macOS(.v10_15),
+        .macCatalyst(.v13),
+        .visionOS(.v1),
+    ],
+    products: [
+        .library(name: "STUFoundation", targets: ["STUFoundation"]),
+    ],
+    targets: [
+        .target(
+            name: "STUFoundation",
+            path: "Sources/STUFoundation",
+            publicHeadersPath: "include",
+            cSettings: [.headerSearchPath("include/stu")],
+            cxxSettings: [.headerSearchPath("include/stu")]
+        ),
+        .testTarget(
+            name: "STUFoundationTests",
+            dependencies: ["STUFoundation"]
+        ),
+    ],
+    cxxLanguageStandard: .gnucxx20
+)
+```
+
+- 头文件之间沿用 STUTiledLayer 副本里的同目录引用（`#include "Array.hpp"`），源文件靠 `headerSearchPath("include/stu")` 找到它们；使用方经 `publicHeadersPath` 写 `"stu/…"`。
+- 不用 `unsafeFlags`：远程依赖的包不允许它。小实验里包在 Xcode 26.6 与 27.2 下都没有警告，不需要关掉 `-Wnullability-completeness`；STUTiledLayer 目标保留自己的 `-Wno-nullability-completeness`，因为项目层的头文件仍需要。
+- `.mm` 文件保持 `.mm`，原样搬。
+
+### 模块映射
+
+在原 module map 的 `module stu` 里，按原有写法给新头文件各加一个子模块：
+
+```text
+module stu {
+  ...
+  module AtomicEnum { header "stu/AtomicEnum.hpp" export * }
+  module Hash { header "stu/Hash.hpp" export * }
+  module HashTable { header "stu/HashTable.hpp" export * }
+  module ThreadLocalAllocator { header "stu/ThreadLocalAllocator.hpp" export * }
+  module SortedIntervalBuffer { header "stu/SortedIntervalBuffer.hpp" export * }
+  module IntervalSearchTable { header "stu/IntervalSearchTable.hpp" export * }
+}
+```
+
+两个 `UInt` 兼容头文件会被成对地包在别的头文件首尾，按 `textual header` 列入。
+
+### STULabel 通用件的最小改动
+
+以 `ThreadLocalAllocator.hpp` 为例：
+
+```cpp
+// Before (STULabel fork)
+#include "Common.hpp"
+#include "stu/ArenaAllocator.hpp"
+#include <pthread.h>
+namespace stu_label {
+
+// After (STUFoundation)
+#include "ArenaAllocator.hpp"
+#include "Utility.hpp"      // exact list = what the file actually uses, found by compiling
+#include <pthread.h>
+namespace stu {
+```
+
+`Hash.hpp` 删掉 `hashableBits(Sink, STUEdgeInsets)` 重载，保留 `CGPoint`、`CGSize`、`CGRect`、`NSObject` 的重载，并直接引入 `<CoreGraphics/CoreGraphics.h>` 与 `<Foundation/Foundation.h>`。
+
+### 测试
+
+`Tests/STUFoundationTests/` 下每个类型一个 `.mm` 文件，`XCTestCase` 子类，直接用 C++ 调用：
+
+```objc
+#import <XCTest/XCTest.h>
+
+#include "stu/Vector.hpp"
+
+@interface VectorTests : XCTestCase
+@end
+
+@implementation VectorTests
+
+- (void)testAppendingBeyondTheEmbeddedCapacityKeepsEveryElement {
+  stu::Vector<int, 4> vector;
+  for (int value = 0; value < 10; ++value) {
+    vector.append(value);
+  }
+  XCTAssertEqual(vector.count(), 10);
+  XCTAssertEqual(vector[9], 9);
+}
+
+@end
+```
+
+### STUTiledLayer 的工程依赖
+
+```text
+XCRemoteSwiftPackageReference "STUFoundation"
+  repositoryURL = "https://github.com/Mx-Iris/STUFoundation"
+  requirement = { kind = upToNextMinorVersion; minimumVersion = 0.1.0; }
+XCSwiftPackageProductDependency STUFoundation  → STUTiledLayer target packageProductDependencies + Frameworks phase
+```
+
+本地同时改两个库时，把 STUFoundation 的本地检出拖进 STUTiledLayer 工程，Xcode 会优先用同名的本地包。
+
+### 已知限制
+
+- 同一个 App 里如果有两个各自内嵌 STUFoundation 的二进制库（比如以后 STULabel 也改成依赖它并以二进制分发），`stu::detail::throwBadAlloc`、`stu_assertion_failed`、`Vector` 的扩容函数等非内联符号会重复定义，链接失败。目前只有 STUTiledLayer 使用它，不会发生。真遇到时的办法（按版本加 inline namespace，或把这些符号设为隐藏）记为后续项。
+
+## 替代方案考量
+
+- **用 git subtree 把基础库源码拷进每个使用方**：发版流程完全不用改。否决：每个使用方各有一份副本，正是现在想消除的分叉；小实验已证明 SPM 包可行。
+- **先在 STUTiledLayer 仓库里做本地包，以后再搬出去**：用户选择直接建独立公开仓库，让其他项目马上能用。
+- **私有仓库**：要给 STUTiledLayer 的 Release 工作流配读取凭据。用户选择公开，BSD 许可允许。
+- **搬时改成新写法、换用标准库**：用户选择原样搬，现代化另写提案，降低这一步的风险。
+- **换成用户自己的命名空间与宏前缀**：每个使用方都要跟着改名，也不便与原作者的代码对比。用户选择保留 `stu`。
+- **把几何与 Apple 桥接也做成第二个模块**：它们牵连 `STUMultiplePlatformAdapter.h` 等平台适配代码，要先拆依赖；用户这次没选。
+- **用 Swift Testing 写测试**：小实验表明 Swift 导入不了 `stu::Vector` 和 `stu::Optional` 的取值构造函数，只能改用 Objective-C++ 的 XCTest。
+- **通用件保留 `namespace stu_label`**：基础库里会同时有两个命名空间，`stu_label` 这个名字也只对 STULabel 有意义；用户选择以 `stu` 作为基础库的命名空间，所以统一改成 `stu`。
+
+## 影响
+
+### 源码兼容性（source compatibility）
+
+纯内部改动。STUTiledLayer 的公开 Objective-C / Swift 接口不变，`stu` 头文件不在它的公开头文件里。对从源码构建 STUTiledLayer 的人：第一次构建要能访问 GitHub，拉取 STUFoundation。
+
+### ABI 兼容性（条件项）
+
+STUTiledLayer 以 `binaryTarget` 分发并开启 `BUILD_LIBRARY_FOR_DISTRIBUTION`。公开类与方法不变；内部 C++ 代码换了来源但内容不变，仍全部静态打进框架，使用方不需要新的依赖。xcframework 里多出一个 `STUFoundation.o` 归档成员，符号与原来相同。
+
+### 下游影响
+
+- 本仓库：`STUTiledLayer` 框架目标、`STUTiledLayerTests`、Example App（经框架间接使用，无需改动）。
+- 下游仓库：FormMaster 通过 SPM 依赖 STUTiledLayer 的二进制版本，没有变化。用户 fork 的 STULabel 这次不改，以后可以改为依赖 STUFoundation。
+
+### 文档与示例
+
+STUFoundation 新写 README（来源、许可、内容清单、用法、测试方法）与 `CLAUDE.md`；STUTiledLayer 改 `CLAUDE.md` 的目录与构建说明、`README.md` 的从源码构建说明。
+
+## API 演进与废弃策略
+
+STUFoundation 是新库，从 `0.1.0` 起步，`0.x` 期间次版本可以带破坏性变更，STUTiledLayer 只接受补丁版本的自动升级。STUTiledLayer 没有被替代或废弃的 API，下次发版按补丁版本处理。
+
+## 落地步骤
+
+1. **建 STUFoundation 包，搬入通用层** —— 改动地图 STUFoundation 表第 1–6、10、11 行（测试只含通用层）
+   - 依赖：无
+   - 行为：`testAppendingBeyondTheEmbeddedCapacityKeepsEveryElement`；`testRemovingElementsShrinksTheCount`；`testOptionalWithoutValueIsFalse`；`testOptionalStoresAndReplacesItsValue`；`testArrayRefSlicesShareStorage`；`testFunctionRefCallsTheReferencedLambda`；`testArenaAllocatorReturnsAlignedMemoryAndFreesOnDestruction`；`testRangeContainsItsStartButNotItsEnd`；`testUniquePtrDestroysItsObjectOnce`
+   - 验收：`queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/STUFoundation` → 退出码 0，上述测试全部通过，构建输出没有 `warning:`；再用 `xcodebuild build -scheme STUFoundation` 分别对 `generic/platform=iOS`、`iOS Simulator`、`macOS,variant=Mac Catalyst`、`visionOS` 构建 → 都是 `BUILD SUCCEEDED`
+   - 证据：（实现时填）
+2. **搬入 STULabel 的其余通用件** —— STUFoundation 表第 2、7–10 行
+   - 依赖：步骤 1
+   - 行为：`testHashTableFindsInsertedKeys`；`testHashTableGrowsPastItsInitialCapacity`；`testThreadLocalAllocatorGivesEachThreadItsOwnArena`；`testSortedIntervalBufferMergesOverlappingIntervals`；`testIntervalSearchTableFindsTheIntervalContainingAValue`；`testAtomicEnumStoresAndLoadsTheEnum`；`testEqualValuesHashEqually`
+   - 验收：同步骤 1 的命令 → 退出码 0，新旧测试全部通过、没有警告，四个平台都 `BUILD SUCCEEDED`；`grep -rn 'stu_label\|STUEdgeInsets\|Common.hpp' Sources` 没有输出
+   - 证据：（实现时填）
+3. **发布 STUFoundation 0.1.0** —— 新建公开仓库并推送
+   - 依赖：步骤 2
+   - 行为：公开仓库 `Mx-Iris/STUFoundation` 存在，`main` 与标签 `0.1.0` 指向步骤 2 的提交
+   - 验收：`gh repo view Mx-Iris/STUFoundation --json visibility` → `"PUBLIC"`；在一个空的临时目录里写一个依赖 `https://github.com/Mx-Iris/STUFoundation`（`from: "0.1.0"`）的包，`queued-build swift build` → 退出码 0（不带任何凭据拉取成功）
+   - 证据：（实现时填）
+4. **STUTiledLayer 改为依赖 STUFoundation** —— STUTiledLayer 表全部
+   - 依赖：步骤 3
+   - 行为：现有 35 个测试不变且全部通过（`STUTiledLayerTests`）；`STUTiledLayer/stu/` 只剩项目层
+   - 验收：`DEVELOPER_DIR=/Applications/Xcode-26.6.0.app/Contents/Developer queued-build swift-xcode-build test --scheme STUTiledLayerTests …` → 退出码 0，`tests: 35 passed, 0 failed`；iOS 模拟器构建 `BUILD SUCCEEDED`；`git ls-files STUTiledLayer/stu | grep -E '/(Vector|Optional|ArrayRef|Allocation)\.'` 没有输出
+   - 证据：（实现时填）
+
+C1. **检查点：发布出去的 xcframework 仍然自带全部代码，发版环境能拉到依赖** —— 依赖：步骤 4
+   - 验收：用一个全新的 `-clonedSourcePackagesDirPath` 临时目录运行 `xcodebuild -resolvePackageDependencies`，确认不靠本机缓存也能拉到 STUFoundation；按 `Scripts/build-xcframework.sh` 的参数、隔离的产物目录归档 6 个平台（visionOS 用 Xcode 27.2）→ 都成功，每个架构 `ar -t` 都有 STUFoundation 的预链接对象；只链接 xcframework 的小程序链接成功并运行；`Scripts/run-benchmark.sh … modes=automatic` 与改动前的 `main` 前后运行，「改一格」的重画面积相同、耗时在噪声范围内
+   - 证据：（实现时填）
+
+**收尾时必须判断两件事**（写进决策日志）：要不要配套文档（STUFoundation 的 README 是否足够）；有没有新术语要登记（项目没有术语表）。
+
+## 决策日志
+
+| 日期 | 变更 | 说明 |
+|------|------|------|
+| 2026-12-08 | Created as Draft | 用户想把 STUTiledLayer 里来自 STULabel 的 C++ 代码收成自己的 C++ 基础库，供其他项目复用 |
+| 2026-12-08 | 可选工序 | 用了带验收、做小实验，没用独立方案对比 |
+| 2026-12-08 | 小实验结论 | SPM 包能被 STUTiledLayer 的 Xcode 工程引用，Xcode 把包预链接进静态框架，xcframework 仍然自带全部代码；Swift Testing 导入不了 `stu` 的模板，测试改用 Objective-C++ 的 XCTest；`Ref.hpp` 缺 `#include <functional>`，要补上才能作为独立模块编译 |
+| 2026-12-08 | 澄清提问 | 用户选定：独立的公开仓库；除了通用层，再加 STULabel 的其余通用件；原样搬；保留命名空间 `stu` 与宏前缀 `STU_` |
+| 2026-12-08 | 通用件改用 `stu` 命名空间 | 提问后查到 STULabel 的其余通用件都在 `stu_label` 里，并经 `Common.hpp` 依赖 UIKit/AppKit 与 STULabel 的平台适配代码，`Hash.hpp` 还引用 STULabel 的公开类型 `STUEdgeInsets`。原样搬会把这些依赖一起带进基础库，所以只做最小改动：命名空间改成 `stu`、`Common.hpp` 换成具体头文件、删掉 `STUEdgeInsets` 重载，其余代码不动 |
+| 2026-12-08 | 名称、版本与位置 | 库名 `STUFoundation`，仓库 `Mx-Iris/STUFoundation`，本地放在 `Personal/Library/Multi/STUFoundation`；首版 `0.1.0`，STUTiledLayer 只接受 `0.1.x`；提案放在 STUTiledLayer 的 `docs/superpowers/specs/`，因为它也改 STUTiledLayer，而新库还不存在 |
+| 2026-12-08 | Accepted | 用户批准，开始实现。在当前会话里实现，照提案跑验收并写证据 |

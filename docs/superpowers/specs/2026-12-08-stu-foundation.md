@@ -1,6 +1,6 @@
 # Draft - 把通用 C++ 基础代码抽成独立的 STUFoundation 库
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-08
 - **最后更新**: 2026-12-08
@@ -65,7 +65,7 @@
 
 1. **新建 STUFoundation 包**（本地路径 `/Volumes/Repositories/Private/Personal/Library/Multi/STUFoundation`，GitHub `Mx-Iris/STUFoundation`，公开）。一个库产品 `STUFoundation`，一个目标 `STUFoundation`；头文件放 `Sources/STUFoundation/include/stu/`，使用方照旧写 `#include "stu/Vector.hpp"`；Clang 模块名仍是 `stu`、`stu_config`、`stu_assert`。
 2. **第一批内容**：
-   - 通用层 33 个文件，以 STUTiledLayer 的副本为准原样搬入，外加两个 `UInt` 兼容头文件。唯一的代码改动是给 `Ref.hpp` 补上 `#include <functional>`，否则无法作为独立模块编译。
+   - 通用层 33 个文件，以 STUTiledLayer 的副本为准原样搬入，外加两个 `UInt` 兼容头文件。代码改动只有两处：给 `Ref.hpp` 补上 `#include <functional>`，否则无法作为独立模块编译；`UniquePtr.hpp` 与 `RefCounting.hpp` 的可空性标注会让每个引用它们的文件收到 `-Wnullability-completeness` 警告，在这两个头文件内局部屏蔽。
    - STULabel 其余通用件 10 个文件与 `stu_lldb_formatters.py`。为了脱离 STULabel，只做三类最小改动：`namespace stu_label` 改成 `namespace stu`；`#import "Common.hpp"` 换成实际用到的 `stu` 头文件与系统头文件（`Hash.hpp`、`SortedIntervalBuffer.hpp` 需要 CoreGraphics，`Hash.hpp` 的 `NSObject` 重载需要 Foundation）；删除 `Hash.hpp` 里 `STUEdgeInsets` 的哈希重载。
 3. **测试**：Objective-C++ 写的 XCTest 目标 `STUFoundationTests`，覆盖每个搬入的类型的基本行为（目前这些代码没有任何直接测试）。
 4. **版本**：首个版本 `0.1.0`。STUTiledLayer 按「到下一个次版本为止」（`0.1.x`）依赖它，`0.x` 阶段的次版本可以带破坏性变更。
@@ -92,6 +92,7 @@ STUFoundation 仓库（新建）：
 | `Sources/STUFoundation/include/module.modulemap` | 移动 | 来自 `STUTiledLayer/stu/module.modulemap`，路径加 `stu/` 前缀；步骤 2 加入新头文件的子模块 | 保留原有的模块划分 | 1、2 |
 | `Sources/STUFoundation/include/stu/*.hpp`、`Assert.h`、`Config.h`（28 个） | 移动 | 来自 `STUTiledLayer/stu/`，内容不变 | 通用层 | 1 |
 | `Sources/STUFoundation/include/stu/Ref.hpp` | 修改 | 加 `#include <functional>` | 否则无法作为独立模块编译（小实验 2） | 1 |
+| `Sources/STUFoundation/include/stu/UniquePtr.hpp`、`RefCounting.hpp` | 修改 | 文件内用 `#pragma clang diagnostic` 屏蔽 `-Wnullability-completeness` | 基础库没法替使用方在工程设置里关掉这个警告 | 1 |
 | `Sources/STUFoundation/include/stu/DefineUIntOnCatalystToWorkAroundGlobalNamespacePollution.h`、`Undefine…` | 移动 | 来自 `STUTiledLayer/stu/` | `HashTable`、`IntervalSearchTable` 需要；STUTiledLayer 改从包里引用 | 1 |
 | `Sources/STUFoundation/stu/Allocation.cpp`、`ArenaAllocator.cpp`、`Assert.m`、`Optional.cpp`、`Vector.cpp` | 移动 | 来自 `STUTiledLayer/stu/`，内容不变 | 通用层的源文件 | 1 |
 | `Sources/STUFoundation/include/stu/AtomicEnum.hpp`、`Hash.hpp`、`HashTable.hpp`、`ThreadLocalAllocator.hpp`、`SortedIntervalBuffer.hpp`、`IntervalSearchTable.hpp` | 新增 | 来自 STULabel fork 的 `Internal/`；`stu_label` 改 `stu`，`Common.hpp` 换成具体头文件，`Hash.hpp` 删 `STUEdgeInsets` 重载 | STULabel 其余通用件 | 2 |
@@ -186,7 +187,7 @@ let package = Package(
 ```
 
 - 头文件之间沿用 STUTiledLayer 副本里的同目录引用（`#include "Array.hpp"`），源文件靠 `headerSearchPath("include/stu")` 找到它们；使用方经 `publicHeadersPath` 写 `"stu/…"`。
-- 不用 `unsafeFlags`：远程依赖的包不允许它。小实验里包在 Xcode 26.6 与 27.2 下都没有警告，不需要关掉 `-Wnullability-completeness`；STUTiledLayer 目标保留自己的 `-Wno-nullability-completeness`，因为项目层的头文件仍需要。
+- 不用 `unsafeFlags`：远程依赖的包不允许它。包的源文件本身没有警告；`UniquePtr.hpp`、`RefCounting.hpp` 被引用时会触发 `-Wnullability-completeness`，在这两个头文件里局部屏蔽。STUTiledLayer 目标保留自己的 `-Wno-nullability-completeness`，因为项目层的头文件仍需要。
 - `.mm` 文件保持 `.mm`，原样搬。
 
 ### 模块映射
@@ -304,12 +305,12 @@ STUFoundation 是新库，从 `0.1.0` 起步，`0.x` 期间次版本可以带破
 
 ## 落地步骤
 
-1. **建 STUFoundation 包，搬入通用层** —— 改动地图 STUFoundation 表第 1–6、10、11 行（测试只含通用层）
+1. **建 STUFoundation 包，搬入通用层** —— 改动地图 STUFoundation 表第 1–7、11、12 行（测试只含通用层）
    - 依赖：无
-   - 行为：`testAppendingBeyondTheEmbeddedCapacityKeepsEveryElement`；`testRemovingElementsShrinksTheCount`；`testOptionalWithoutValueIsFalse`；`testOptionalStoresAndReplacesItsValue`；`testArrayRefSlicesShareStorage`；`testFunctionRefCallsTheReferencedLambda`；`testArenaAllocatorReturnsAlignedMemoryAndFreesOnDestruction`；`testRangeContainsItsStartButNotItsEnd`；`testUniquePtrDestroysItsObjectOnce`
+   - 行为：`testAppendingBeyondTheEmbeddedCapacityKeepsEveryElement`；`testRemovingElementsShrinksTheCount`；`testOptionalWithoutValueIsFalse`；`testOptionalStoresAndReplacesItsValue`；`testArrayRefSlicesShareStorage`；`testFunctionRefCallsTheReferencedLambda`；`testArenaAllocatorKeepsEarlierAllocationsValidWhenItGrows`；`testArenaAllocatorAlignsEveryAllocation`；`testRangeContainsItsStartButNotItsEnd`；`testUniquePtrDestroysItsObjectOnce`
    - 验收：`queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/STUFoundation` → 退出码 0，上述测试全部通过，构建输出没有 `warning:`；再用 `xcodebuild build -scheme STUFoundation` 分别对 `generic/platform=iOS`、`iOS Simulator`、`macOS,variant=Mac Catalyst`、`visionOS` 构建 → 都是 `BUILD SUCCEEDED`
-   - 证据：（实现时填）
-2. **搬入 STULabel 的其余通用件** —— STUFoundation 表第 2、7–10 行
+   - 证据（已完成）：`queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/STUFoundation` → 退出码 0，`Executed 10 tests, with 0 failures (0 unexpected)`，输出里没有 `warning:`。`queued-build xcodebuild build -scheme STUFoundation -destination <目标> -derivedDataPath …/DerivedData/STUFoundation CODE_SIGNING_ALLOWED=NO`（Xcode 27.2）四个目标都是退出码 0、`** BUILD SUCCEEDED **`、0 条警告。第一次跑测试时引用 `UniquePtr.hpp` 的测试文件出现 11 条 `-Wnullability-completeness` 警告，在头文件里局部屏蔽后消失（见决策日志）。STUFoundation 提交 `feat: add the generic stu layer from STUTiledLayer`（本地，第 3 步推送）
+2. **搬入 STULabel 的其余通用件** —— STUFoundation 表第 2、8–11 行
    - 依赖：步骤 1
    - 行为：`testHashTableFindsInsertedKeys`；`testHashTableGrowsPastItsInitialCapacity`；`testThreadLocalAllocatorGivesEachThreadItsOwnArena`；`testSortedIntervalBufferMergesOverlappingIntervals`；`testIntervalSearchTableFindsTheIntervalContainingAValue`；`testAtomicEnumStoresAndLoadsTheEnum`；`testEqualValuesHashEqually`
    - 验收：同步骤 1 的命令 → 退出码 0，新旧测试全部通过、没有警告，四个平台都 `BUILD SUCCEEDED`；`grep -rn 'stu_label\|STUEdgeInsets\|Common.hpp' Sources` 没有输出
@@ -342,3 +343,6 @@ C1. **检查点：发布出去的 xcframework 仍然自带全部代码，发版�
 | 2026-12-08 | 通用件改用 `stu` 命名空间 | 提问后查到 STULabel 的其余通用件都在 `stu_label` 里，并经 `Common.hpp` 依赖 UIKit/AppKit 与 STULabel 的平台适配代码，`Hash.hpp` 还引用 STULabel 的公开类型 `STUEdgeInsets`。原样搬会把这些依赖一起带进基础库，所以只做最小改动：命名空间改成 `stu`、`Common.hpp` 换成具体头文件、删掉 `STUEdgeInsets` 重载，其余代码不动 |
 | 2026-12-08 | 名称、版本与位置 | 库名 `STUFoundation`，仓库 `Mx-Iris/STUFoundation`，本地放在 `Personal/Library/Multi/STUFoundation`；首版 `0.1.0`，STUTiledLayer 只接受 `0.1.x`；提案放在 STUTiledLayer 的 `docs/superpowers/specs/`，因为它也改 STUTiledLayer，而新库还不存在 |
 | 2026-12-08 | Accepted | 用户批准，开始实现。在当前会话里实现，照提案跑验收并写证据 |
+| 2026-12-08 | In Progress | STUTiledLayer 的功能分支 `feature/stu-foundation`（worktree `.worktrees/STUTiledLayer-STUFoundation`）记录提案与第 4 步；STUFoundation 新仓库直接在 `main` 上提交 |
+| 2026-12-08 | 第 1 步：屏蔽两个头文件里的可空性警告 | `UniquePtr.hpp`、`RefCounting.hpp` 带有 `__nonnull` 标注，任何引用它们的文件都会因其余指针没有标注而收到 `-Wnullability-completeness` 警告。STULabel 与 STUTiledLayer 是在整个工程关掉这个警告；基础库没法替使用方关，`unsafeFlags` 又不能用于远程依赖，所以在这两个头文件内用 `#pragma clang diagnostic push/ignored/pop` 局部屏蔽，并加一行以 `STUFoundation:` 开头的注释说明原因。这是除 `Ref.hpp` 之外仅有的代码改动 |
+| 2026-12-08 | 第 1 步：测试的调整 | `ArenaAllocator` 释放内存的时机从公开接口观察不到，把原定的一个测试改成两个可观察的行为：扩容后早先分配的内存仍然有效、每次分配都满足对齐。写测试时发现 `stu::Vector` 的内联容量必须是奇数（`static_assert(capacity > 0 && capacity%2 == 1)`），已写进 STUFoundation 的 README |

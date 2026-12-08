@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Mx-Iris/STUFoundation",
       "state" : {
-        "revision" : "86c1708d38074097d8ea303b7efff34b387fce9a",
-        "version" : "0.1.0"
+        "revision" : "5ed74a8157357d758e5948c0e25d58a80b95cb95",
+        "version" : "0.1.1"
       }
     }
   ],

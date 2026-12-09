@@ -1,14 +1,14 @@
-# Draft - 把通用 C++ 基础代码抽成独立的 STUFoundation 库
+# 把通用 C++ 基础代码抽成独立的 STUFoundation 库
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-08
-- **最后更新**: 2026-12-08
+- **最后更新**: 2026-12-09
 - **项目类型**: library
 - **所属愿景**: 无
 - **关联提案**: [瓦片内局部重绘、分条并行绘制与预渲染调度](2026-12-07-rendering-performance.md)（最近一次大改 `STUTiledLayer.mm`，本提案不改它的逻辑）
-- **实现分支 / PR**: STUTiledLayer `feature/stu-foundation`；STUFoundation 新仓库直接在 `main` 上
-- **配套文档**: 待定 —— 落地时判断；STUFoundation 的 README 承担使用说明
+- **实现分支 / PR**: STUTiledLayer `feature/stu-foundation`（合进 `main` 后删除）；STUFoundation 新仓库直接在 `main` 上
+- **配套文档**: 无 —— STUFoundation 的 README 承担使用说明；维护者要知道的取舍在本提案与 STUFoundation 的 `CLAUDE.md` 里
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -373,3 +373,4 @@ C1. **检查点：发布出去的 xcframework 仍然自带全部代码，发版�
 | 2026-12-08 | 第 3 轮自审 | 先全量重审：7 条新发现（2 条一般、5 条建议）。复核第 2 轮：6 条已修好，标题前缀的拒绝成立。处理：STUFoundation 的 README 与 `CLAUDE.md` 说通用层除 `STUFoundation:` 标注外与 STULabel 一致，漏了 STUTiledLayer 时期就有的两处差异（压平的引用路径、`Vector.hpp` 改写过的移动赋值），已改写说明；检查点 C1 的证据对应 `0.1.0`，已在 `0.1.1` 上重做解析、6 个平台归档与链接验证；两个线程 arena 测试断言偏弱，改为检查元素确实落在线程的初始缓冲区里、另一线程拿到的正是它自己的分配器；提案里「四类最小改动」「60 个文件」两处数字改正。`ThreadLocalAllocator.hpp` 不再经 `Common.hpp` 引入 `TargetConditionals.h` 这条判为误报：单独引用这个头文件、检查 `TARGET_OS_SIMULATOR` 是否定义的纯 C++ 文件能编译，现在的编译器会预先定义这些宏，且受影响的只有 32 位模拟器，本包支持的平台没有，已记入已裁决清单。STUFoundation 的这些修改只涉及测试与文档，推送到 `main`，不另打版本号 |
 | 2026-12-08 | 自审收尾 | 共 3 轮，按规范到第 3 轮结束。第 1 轮 8 条、第 2 轮 7 条全部经后一轮复核为已解决（其中 1 条拒绝被认可）；没有未解决的发现；第 3 轮的 6 条修复（2 条一般、4 条建议）没有经过第 4 轮复审 |
 | 2026-12-08 | 实现完成，待用户看过后收尾 | 步骤 1–4 与检查点 C1 完成。文档判断：STUFoundation 的 README 承担使用说明（内容、安装、用法、与内嵌它的二进制同时链接的限制），不另写使用指南；维护者要知道的取舍在本提案与 STUFoundation 的 `CLAUDE.md` 里，不另写实现说明；STUTiledLayer 的 `CLAUDE.md`、README、文档索引与已裁决清单已同步；项目没有术语表，也没有引入需要登记的新术语。后续项：STUFoundation 的持续集成；需要时用按版本的 inline namespace 或隐藏符号解决「同一 App 里有两份 STUFoundation」；`STUTiledLayer.mm:1285`、`:1558` 在 Xcode 27.2 下的 `-Wunused-result` 警告；把用户 fork 的 STULabel 改为依赖 STUFoundation |
+| 2026-12-09 | Implemented | 用户确认收尾。步骤 1–4 与检查点 C1 完成，没有偏离方案之处。验证沿用最后一次改代码（改锁定 `0.1.1`）之后的结果：`DEVELOPER_DIR=/Applications/Xcode-26.6.0.app/Contents/Developer queued-build swift-xcode-build test --scheme STUTiledLayerTests …` → 退出码 0，`tests: 35 passed, 0 failed, 0 skipped`；之后只改过文档。项目的设计文档按日期命名、不编号，所以文件名不变，标题去掉 Draft 前缀。实验分支 `spike/shared-cpp-infrastructure-swiftpm` 在收尾时删除。文档判断：不另写使用指南或实现说明（理由见头部「配套文档」）；项目没有术语表，也没有引入需要登记的新术语。后续项不变：STUFoundation 的持续集成；需要时用按版本的 inline namespace 或隐藏符号解决「同一 App 里有两份 STUFoundation」；`STUTiledLayer.mm:1285`、`:1558` 在 Xcode 27.2 下的 `-Wunused-result` 警告；把用户 fork 的 STULabel 改为依赖 STUFoundation |

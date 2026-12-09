@@ -1,6 +1,6 @@
 # Documentation
 
-- [STUFoundation](superpowers/specs/2026-12-08-stu-foundation.md) — Proposal in progress: move the generic C++ layer, plus STULabel's other generic containers and allocators, into a separate public STUFoundation package.
+- [STUFoundation](superpowers/specs/2026-12-08-stu-foundation.md) — Implemented proposal: the generic C++ layer, plus STULabel's other generic containers and allocators, now lives in the separate public STUFoundation package.
 - [Rendering performance](superpowers/specs/2026-12-07-rendering-performance.md) — Implemented proposal: sub-tile partial redraw, prerender scheduling and an in-repo benchmark (banded parallel drawing rejected).
 - [Cached content translation](superpowers/specs/2026-09-21-cached-content-translation.md) — Implementation proposal and validation record for moving cached content.
 - [Tile size modes](superpowers/specs/2026-03-27-tile-size-mode-design.md) — Configurable tile sizing.
